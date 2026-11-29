@@ -37,15 +37,15 @@ export default function Navbar({
   };
 
   return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-2 sm:px-4 py-1.5 sm:py-2 shrink-0 z-30 shadow-2xs w-full max-w-full overflow-hidden sticky top-0 font-sans">
-      <div className="w-full flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-2.5 sm:px-4 py-1.5 sm:py-2 shrink-0 z-30 shadow-2xs w-full max-w-full overflow-hidden sticky top-0 font-sans">
+      <div className="w-full flex items-center justify-between gap-1 sm:gap-2.5 min-w-0">
         
-        {/* Left: Brand Identity (INTRADAY MASTER) */}
+        {/* Left: Brand Identity (INTRADAY PRO) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Institutional Obsidian Squircle Logo Icon */}
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-slate-950 p-1 flex items-center justify-center shadow-xs border border-slate-800 shrink-0 relative overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-blue-600/10 via-transparent to-emerald-600/10 pointer-events-none"></div>
-            {/* Geometric "IM" Candlestick & Breakout Emblem */}
+            {/* Geometric Candlestick & Breakout Emblem */}
             <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full shrink-0">
               <defs>
                 <linearGradient id="imSurge" x1="14" y1="18" x2="25" y2="6" gradientUnits="userSpaceOnUse">
@@ -53,18 +53,18 @@ export default function Navbar({
                   <stop offset="100%" stopColor="#10b981" />
                 </linearGradient>
               </defs>
-              {/* Pillar I (Intraday) */}
+              {/* Pillar 1 */}
               <line x1="8.5" y1="7" x2="8.5" y2="25" stroke="#38bdf8" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
               <rect x="7" y="11" width="3" height="9" rx="0.8" fill="#38bdf8" />
               
-              {/* Pillar M (Master) - Left Leg */}
+              {/* Pillar 2 */}
               <line x1="15.5" y1="9" x2="15.5" y2="24" stroke="#60a5fa" strokeWidth="1.2" strokeLinecap="round" opacity="0.5" />
               <rect x="14" y="13" width="3" height="8" rx="0.8" fill="#3b82f6" />
               
-              {/* M Apex Momentum Surge Line */}
+              {/* Surge Line */}
               <path d="M15.5 13L19.5 17L24.5 7" stroke="url(#imSurge)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
               
-              {/* Pillar M - Right Breakout Candle */}
+              {/* Breakout Candle */}
               <line x1="24.5" y1="4.5" x2="24.5" y2="23" stroke="#10b981" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
               <rect x="23" y="7" width="3" height="11" rx="0.8" fill="#10b981" />
               
@@ -75,43 +75,41 @@ export default function Navbar({
 
           {/* Premium Typography Wordmark */}
           <div className="flex flex-col justify-center leading-none">
-            <div className="flex items-center gap-1">
-              <span className="font-black text-slate-900 text-xs sm:text-sm tracking-tight font-sans">
+            <div className="flex items-center gap-1 leading-none">
+              <span className="font-black text-slate-900 text-xs sm:text-sm tracking-tight font-sans leading-none">
                 INTRADAY
               </span>
-              <span className="px-1 py-0.2 rounded text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider bg-blue-600 text-white shadow-2xs font-mono">
+              <span className="px-1 py-0.5 rounded text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider bg-blue-600 text-white shadow-2xs font-mono leading-none flex items-center">
                 PRO
               </span>
             </div>
-            <span className="text-[7px] sm:text-[7.5px] text-slate-400 font-extrabold tracking-widest uppercase mt-0.5 font-sans">
+            <span className="text-[7px] sm:text-[7.5px] text-slate-400 font-extrabold tracking-widest uppercase mt-0.5 font-sans leading-none">
               TERMINAL
             </span>
           </div>
         </div>
 
-        {/* Right: Spot LTP + Switcher + Market Status + Actions */}
+        {/* Center: Clean High-Contrast Spot Ticker (Balanced on center line) */}
+        <div className="flex items-center justify-center gap-1 sm:gap-1.5 font-mono shrink-0">
+          <span className="text-xs sm:text-sm md:text-base font-extrabold text-slate-900 tracking-tight leading-none whitespace-nowrap">
+            ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+          </span>
+          <span className={`text-[9.5px] sm:text-xs font-bold px-1.5 py-0.5 rounded leading-none shrink-0 whitespace-nowrap flex items-center justify-center ${
+            isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
+          }`}>
+            {isUp ? '+' : ''}{priceChangePercent}%
+          </span>
+        </div>
+
+        {/* Right: Switcher + Market Status + Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0 justify-end">
           
-          {/* Clean High-Contrast Spot Ticker (Left of Switcher) */}
-          <div className="flex items-baseline gap-1 sm:gap-1.5 font-mono shrink-0">
-            <span className="text-xs sm:text-sm md:text-base font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
-              ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-            </span>
-            <span className={`text-[9.5px] sm:text-xs font-bold px-1 py-0.2 rounded shrink-0 whitespace-nowrap ${
-              isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
-            }`}>
-              {isUp ? '+' : ''}{priceChangePercent}%
-            </span>
-          </div>
-
-          <div className="h-4 w-[1px] bg-slate-200 shrink-0 hidden xs:block sm:block"></div>
-
-          {/* Sahi / Kite Style Index Switcher Pill (Right of Price) */}
+          {/* Sahi / Kite Style Index Switcher Pill */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
             <button
               type="button"
               onClick={() => onSelectInstrument && onSelectInstrument('NIFTY')}
-              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer ${
+              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
                 selectedInstrument === 'NIFTY'
                   ? 'bg-blue-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -122,7 +120,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => onSelectInstrument && onSelectInstrument('SENSEX')}
-              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer ${
+              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
                 selectedInstrument === 'SENSEX'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
