@@ -440,21 +440,21 @@ export default function BacktestModal({
                       className="bg-slate-50/70 border border-slate-200/90 rounded-xl p-2 sm:p-2.5 flex flex-col gap-1.5 shadow-2xs"
                     >
                       {/* Top Row: Date & Time (Left) vs P&L + Outcome Badge (Right) */}
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-sans">
-                          <span className="font-bold text-slate-900">{trade.date}</span>
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-sans whitespace-nowrap min-w-0">
+                          <span className="font-bold text-slate-900 whitespace-nowrap">{trade.date}</span>
                           <span className="text-slate-300">•</span>
-                          <span className="text-[10px] text-slate-400 font-mono">{trade.time}</span>
+                          <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">{trade.time}</span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 font-mono">
-                          <span className={`text-xs font-black ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        <div className="flex items-center gap-1.5 font-mono whitespace-nowrap shrink-0">
+                          <span className={`text-xs font-black whitespace-nowrap ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
                             {isProfit ? '+' : ''}₹{trade.pnl.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                           </span>
-                          <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded leading-none ${
+                          <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded leading-none whitespace-nowrap shrink-0 ${
                             isProfit ? 'bg-emerald-100/70 text-emerald-800 border border-emerald-200/80' : 'bg-rose-100/70 text-rose-800 border border-rose-200/80'
                           }`}>
-                            {trade.result}
+                            {trade.result ? trade.result.replace(' Achieved', '') : ''}
                           </span>
                         </div>
                       </div>
@@ -548,13 +548,13 @@ export default function BacktestModal({
                             ₹{trade.exitPrice}
                           </td>
 
-                          <td className={`py-2 px-3 font-extrabold ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                          <td className={`py-2 px-3 font-extrabold whitespace-nowrap ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
                             {isProfit ? '+' : ''}₹{trade.pnl.toFixed(2)}
                           </td>
 
-                          <td className="py-2 px-3 font-sans text-xs">
-                            <span className={`inline-flex items-center gap-1 ${isProfit ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-semibold'}`}>
-                              {isProfit ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : null}
+                          <td className="py-2 px-3 font-sans text-xs whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 whitespace-nowrap ${isProfit ? 'text-emerald-700 font-semibold' : 'text-rose-600 font-semibold'}`}>
+                              {isProfit ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : null}
                               {trade.result}
                             </span>
                           </td>
