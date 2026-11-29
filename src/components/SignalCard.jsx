@@ -69,115 +69,121 @@ export default function SignalCard({
     <div className="bg-white border border-slate-200/90 rounded-xl p-3 sm:p-3.5 shadow-xs flex flex-col w-full max-w-full shrink-0 font-sans">
 
       {/* Sahi / Kite Header: Instrument & Live Price */}
-      <div className="pb-2.5 border-b border-slate-100 shrink-0">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h2
-                onClick={() => !isWait && onToggleChartMode && onToggleChartMode('OPTION')}
-                className={`text-sm sm:text-base font-extrabold text-slate-900 tracking-tight transition ${!isWait && onToggleChartMode ? 'cursor-pointer hover:text-blue-600' : ''}`}
-                title="Click to view Option Chart"
-              >
-                {isWait ? 'Awaiting Confluence Setup' : activeSignal.strikeName}
-              </h2>
-              {!isWait && (
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
-                    MIS
-                  </span>
-                  {/* Interactive Lot Multiplier */}
-                  <div className="flex items-center bg-slate-100 rounded-md border border-slate-200 p-0.5 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setLotCount(l => Math.max(1, l - 1))}
-                      disabled={lotCount <= 1}
-                      title="Decrease Lot"
-                      className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer text-xs shadow-2xs"
-                    >
-                      <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                    </button>
-                    <span className="px-1.5 text-[10px] sm:text-[11px] font-black font-mono text-slate-800">
-                      {lotCount} {lotCount === 1 ? 'LOT' : 'LOTS'} ({totalQty})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setLotCount(l => Math.min(20, l + 1))}
-                      title="Increase Lot"
-                      className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition cursor-pointer text-xs shadow-2xs"
-                    >
-                      <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 mt-1">
-              {!isWait && (
-                <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full ${isBuyCe
-                  ? 'text-emerald-700 bg-emerald-50 border border-emerald-200/80'
-                  : 'text-rose-700 bg-rose-50 border border-rose-200/80'
-                  }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${isBuyCe ? 'bg-emerald-500' : 'bg-rose-500'} animate-pulse`}></span>
-                  {isBuyCe ? 'BULLISH CALL (CE)' : 'BEARISH PUT (PE)'}
-                </span>
-              )}
-              <span className="text-[11px] text-slate-500">
-                Spot: <strong className="text-slate-800 font-mono">₹{spotEntry}</strong>
+      <div className="pb-2.5 border-b border-slate-100 flex flex-col gap-2 shrink-0">
+        
+        {/* Row 1: Strike Name + Sentiment Tag (Left) vs Live LTP & Pct (Right) */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2
+              onClick={() => !isWait && onToggleChartMode && onToggleChartMode('OPTION')}
+              className={`text-sm sm:text-base font-black text-slate-900 tracking-tight whitespace-nowrap truncate ${!isWait && onToggleChartMode ? 'cursor-pointer hover:text-blue-600 transition' : ''}`}
+              title="Click to view Option Chart"
+            >
+              {isWait ? 'Awaiting Setup' : activeSignal.strikeName}
+            </h2>
+            {!isWait && (
+              <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md whitespace-nowrap shrink-0 ${
+                isBuyCe
+                  ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                  : 'text-rose-700 bg-rose-50 border border-rose-200'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${isBuyCe ? 'bg-emerald-500' : 'bg-rose-500'} animate-pulse`}></span>
+                {isBuyCe ? 'CALL' : 'PUT'}
               </span>
-            </div>
+            )}
           </div>
 
           {!isWait && (
-            <div className="text-right">
-              <div className="flex items-baseline justify-end gap-1">
-                <span className="text-base sm:text-lg font-black font-mono text-slate-900">
-                  ₹{Number(liveLtp).toFixed(1)}
-                </span>
-                <span className={`text-[10px] font-bold font-mono ${livePct >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {livePct >= 0 ? '+' : ''}{livePct}%
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-1.5 mt-0.5">
-                {activeSignal.status === 'TARGET_HIT' ? (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md font-mono bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Target Achieved
-                  </span>
-                ) : activeSignal.status === 'SL_HIT' ? (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md font-mono bg-rose-50 text-rose-700 border border-rose-200">
-                    SL Hit
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md font-mono bg-blue-50 text-blue-700 border border-blue-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
-                    LIVE ACTIVE
-                  </span>
-                )}
-              </div>
+            <div className="flex items-center gap-1.5 shrink-0 font-mono">
+              <span className="text-sm sm:text-base font-black text-slate-900 leading-none">
+                ₹{Number(liveLtp).toFixed(1)}
+              </span>
+              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded leading-none ${
+                livePct >= 0 ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
+              }`}>
+                {livePct >= 0 ? '+' : ''}{livePct}%
+              </span>
             </div>
           )}
         </div>
 
-        {!isWait && onToggleChartMode && (
-          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-500">
-              Interactive Chart:
-            </span>
-            <button
-              type="button"
-              onClick={() => onToggleChartMode(chartMode === 'OPTION' ? 'SPOT' : 'OPTION')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer shadow-2xs border ${
-                chartMode === 'OPTION'
-                  ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
-                  : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-              }`}
-              title={chartMode === 'OPTION' ? 'Switch back to Spot Index Chart' : `View Zerodha-style ${activeSignal.strikeName} Option Chart`}
-            >
-              <BarChart2 className="w-3.5 h-3.5" />
-              <span>{chartMode === 'OPTION' ? `✓ Viewing ${activeSignal.strikeName} Chart` : `📈 View ${activeSignal.strikeName} Chart`}</span>
-            </button>
+        {/* Row 2: Metadata (MIS, Spot Price, Status Pill, Lot Stepper) */}
+        {!isWait && (
+          <div className="flex items-center justify-between gap-1.5 text-xs min-w-0">
+            {/* Left: MIS Pill + Spot Ref */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md shrink-0 leading-none">
+                MIS
+              </span>
+              <span className="text-[11px] text-slate-500 truncate">
+                Spot: <strong className="text-slate-800 font-mono font-bold">₹{spotEntry}</strong>
+              </span>
+            </div>
+
+            {/* Right: Single-Line Status Pill + Uniform Lot Stepper */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Single-line Status Pill */}
+              {activeSignal.status === 'TARGET_HIT' ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap leading-none h-[22px]">
+                  ✓ Target Hit
+                </span>
+              ) : activeSignal.status === 'SL_HIT' ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md font-mono bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap leading-none h-[22px]">
+                  ✕ SL Hit
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md font-mono bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap leading-none h-[22px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
+                  LIVE
+                </span>
+              )}
+
+              {/* Uniform Height Interactive Lot Stepper */}
+              <div className="flex items-center bg-slate-100 rounded-md border border-slate-200 p-0.5 h-[22px] shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setLotCount(l => Math.max(1, l - 1))}
+                  disabled={lotCount <= 1}
+                  title="Decrease Lot"
+                  className="w-4 h-4 rounded bg-white hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition disabled:opacity-40 cursor-pointer shadow-2xs leading-none"
+                >
+                  <Minus className="w-2.5 h-2.5" />
+                </button>
+                <span className="px-1 text-[10px] font-black font-mono text-slate-800 whitespace-nowrap leading-none">
+                  {lotCount}L ({totalQty})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLotCount(l => Math.min(20, l + 1))}
+                  title="Increase Lot"
+                  className="w-4 h-4 rounded bg-white hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center transition cursor-pointer shadow-2xs leading-none"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
+
+        {/* Row 3: Full-Width Clean Interactive Chart Button */}
+        {!isWait && onToggleChartMode && (
+          <button
+            type="button"
+            onClick={() => onToggleChartMode(chartMode === 'OPTION' ? 'SPOT' : 'OPTION')}
+            className={`w-full h-7 sm:h-8 flex items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer border shadow-2xs ${
+              chartMode === 'OPTION'
+                ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
+                : 'bg-blue-50 text-blue-700 border-blue-200/80 hover:bg-blue-100'
+            }`}
+            title={chartMode === 'OPTION' ? 'Switch back to Spot Index Chart' : `View Zerodha-style ${activeSignal.strikeName} Option Chart`}
+          >
+            <BarChart2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {chartMode === 'OPTION' ? `✓ Viewing ${activeSignal.strikeName} Chart • Click for Spot` : `View ${activeSignal.strikeName} Interactive Chart`}
+            </span>
+          </button>
+        )}
+
       </div>
 
       {isWait ? (
@@ -190,54 +196,54 @@ export default function SignalCard({
           {/* Parameters Grid (Entry, SL, Target 1, Target 2) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
 
-            {/* 1. ENTRY (Dynamic ATM Real Premium) */}
-            <div className="p-1.5 sm:p-2 rounded-lg bg-slate-50 border border-slate-200">
-              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block truncate">
+            {/* 1. ENTRY */}
+            <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex flex-col justify-between h-[68px]">
+              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block truncate leading-none">
                 ENTRY (EST.)
               </span>
-              <div className="text-xs sm:text-sm font-bold font-mono text-slate-900 mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold font-mono text-slate-900 leading-tight">
                 ₹{entryPrice.toFixed(1)}
               </div>
-              <span className="text-[10px] text-slate-500 font-mono block truncate">
+              <span className="text-[10px] text-slate-500 font-mono block truncate leading-none">
                 Spot ₹{spotEntry}
               </span>
             </div>
 
             {/* 2. STOP LOSS */}
-            <div className="p-1.5 sm:p-2 rounded-lg bg-rose-50/70 border border-rose-200/80">
-              <span className="text-[9px] font-bold text-rose-700 uppercase tracking-wider block">
+            <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200/80 flex flex-col justify-between h-[68px]">
+              <span className="text-[9px] font-bold text-rose-700 uppercase tracking-wider block truncate leading-none">
                 STOP LOSS (-14%)
               </span>
-              <div className="text-xs sm:text-sm font-bold font-mono text-rose-700 mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold font-mono text-rose-700 leading-tight">
                 ₹{slPrice.toFixed(1)}
               </div>
-              <span className="text-[10px] text-rose-600 font-mono block truncate">
+              <span className="text-[10px] text-rose-600 font-mono block truncate leading-none">
                 -₹{slRisk.toLocaleString('en-IN')} Risk
               </span>
             </div>
 
             {/* 3. TARGET 1 */}
-            <div className="p-1.5 sm:p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-              <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block">
+            <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex flex-col justify-between h-[68px]">
+              <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block truncate leading-none">
                 TARGET 1 (+18%)
               </span>
-              <div className="text-xs sm:text-sm font-bold font-mono text-emerald-700 mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-700 leading-tight">
                 ₹{target1Price.toFixed(1)}
               </div>
-              <span className="text-[10px] text-emerald-600 font-mono block truncate">
-                +₹{target1Gain.toLocaleString('en-IN')} (50%)
+              <span className="text-[10px] text-emerald-600 font-mono block truncate leading-none">
+                +₹{target1Gain.toLocaleString('en-IN')}
               </span>
             </div>
 
             {/* 4. TARGET 2 */}
-            <div className="p-1.5 sm:p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-              <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block">
+            <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex flex-col justify-between h-[68px]">
+              <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block truncate leading-none">
                 TARGET 2 (+45%)
               </span>
-              <div className="text-xs sm:text-sm font-bold font-mono text-emerald-700 mt-0.5">
+              <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-700 leading-tight">
                 ₹{target2Price.toFixed(1)}
               </div>
-              <span className="text-[10px] text-emerald-600 font-mono block truncate">
+              <span className="text-[10px] text-emerald-600 font-mono block truncate leading-none">
                 +₹{target2Gain.toLocaleString('en-IN')} (Max)
               </span>
             </div>
