@@ -118,22 +118,8 @@ export default function BacktestModal({
   const lotQty = selectedInstrument === 'SENSEX' ? 20 : 65;
 
   const getTitle = () => {
-    if (datePreset === 'this_month') {
-      const monthName = sessionsData[0]?.date
-        ? new Date(sessionsData[0].date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-        : 'This Month';
-      return `This Month (${monthName})`;
-    }
-    if (datePreset === 'last_month') {
-      const monthName = sessionsData[0]?.date
-        ? new Date(sessionsData[0].date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-        : 'Last Month';
-      return `Last Month (${monthName})`;
-    }
-    if (datePreset === '60d') return '2-3 Months (60 Days Max)';
     if (datePreset === '30d') return '30 Days';
-    if (datePreset === '15d') return '15 Days';
-    if (datePreset === '7d') return '7 Days';
+    if (datePreset === '60d') return '60 Days';
     return 'Custom Date';
   };
 
@@ -216,18 +202,14 @@ export default function BacktestModal({
           <div className="mb-2 shrink-0 bg-slate-50 border border-slate-200/90 rounded-xl p-1.5 sm:p-2 shadow-2xs">
             <div className="flex items-center justify-between gap-1 flex-wrap">
 
-              {/* Presets (This Month, Last Month, 30D, 60D / 2M, 15D, 7D, Custom) */}
-              <div className="flex items-center gap-1 flex-wrap">
+              {/* Presets (30 Days, 60 Days, Custom Date) */}
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5 hidden xs:inline">
                   Range:
                 </span>
                 {[
-                  { id: 'this_month', label: 'This Month' },
-                  { id: 'last_month', label: 'Last Month' },
                   { id: '30d', label: '30 Days' },
-                  { id: '60d', label: '2-3 Months (Max)' },
-                  { id: '15d', label: '15D' },
-                  { id: '7d', label: '7D' }
+                  { id: '60d', label: '60 Days' }
                 ].map((p) => (
                   <button
                     key={p.id}
@@ -236,7 +218,7 @@ export default function BacktestModal({
                       setShowCustomPicker(false);
                       applyFilter(p.id, startDate, endDate, allSessionsData, selectedInstrument);
                     }}
-                    className={`px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                       datePreset === p.id && !showCustomPicker
                         ? 'bg-blue-600 text-white shadow-2xs'
                         : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
@@ -252,7 +234,7 @@ export default function BacktestModal({
                     setShowCustomPicker(next);
                     if (next) setDatePreset('custom');
                   }}
-                  className={`px-2 py-0.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
                     showCustomPicker || datePreset === 'custom'
                       ? 'bg-blue-600 text-white shadow-2xs'
                       : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
