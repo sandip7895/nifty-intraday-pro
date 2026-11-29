@@ -89,10 +89,24 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Right: Switcher + Spot LTP + Market Status + Actions */}
+        {/* Right: Spot LTP + Switcher + Market Status + Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0 justify-end">
           
-          {/* Sahi / Kite Style Index Switcher Pill */}
+          {/* Clean High-Contrast Spot Ticker (Left of Switcher) */}
+          <div className="flex items-baseline gap-1 sm:gap-1.5 font-mono shrink-0">
+            <span className="text-xs sm:text-sm md:text-base font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
+              ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            </span>
+            <span className={`text-[9.5px] sm:text-xs font-bold px-1 py-0.2 rounded shrink-0 whitespace-nowrap ${
+              isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
+            }`}>
+              {isUp ? '+' : ''}{priceChangePercent}%
+            </span>
+          </div>
+
+          <div className="h-4 w-[1px] bg-slate-200 shrink-0 hidden xs:block sm:block"></div>
+
+          {/* Sahi / Kite Style Index Switcher Pill (Right of Price) */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
             <button
               type="button"
@@ -116,20 +130,6 @@ export default function Navbar({
             >
               SENSEX
             </button>
-          </div>
-
-          <div className="h-4 w-[1px] bg-slate-200 shrink-0 hidden xs:block sm:block"></div>
-
-          {/* Clean High-Contrast Spot Ticker */}
-          <div className="flex items-baseline gap-1 sm:gap-1.5 font-mono shrink-0">
-            <span className="text-xs sm:text-sm md:text-base font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
-              ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-            </span>
-            <span className={`text-[9.5px] sm:text-xs font-bold px-1 py-0.2 rounded shrink-0 whitespace-nowrap ${
-              isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
-            }`}>
-              {isUp ? '+' : ''}{priceChangePercent}%
-            </span>
           </div>
 
           {/* Market Status Dot */}
