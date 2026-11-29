@@ -372,12 +372,12 @@ export default function BacktestModal({
 
             {/* Day-by-Day Historical Trades Table with "Replay on Chart" button */}
             <div className="flex-1 min-h-0 flex flex-col">
-              <div className="flex items-center justify-between mb-1 sm:mb-1.5 shrink-0">
-                <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 uppercase tracking-wide">
-                  Historical Day Trades ({getTitle()}) • {selectedInstrument}
+              <div className="flex items-center justify-between gap-2 mb-1 sm:mb-1.5 shrink-0 min-w-0">
+                <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 uppercase tracking-wide whitespace-nowrap shrink-0">
+                  <span className="hidden sm:inline">Historical </span>Day Trades ({getTitle()})<span className="hidden sm:inline"> • {selectedInstrument}</span>
                 </h3>
-                <span className="text-[10px] sm:text-[11px] text-slate-400">
-                  Click <strong>"Replay Day"</strong> for chart
+                <span className="text-[10px] sm:text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                  <span className="hidden sm:inline">Click </span>Replay on Chart
                 </span>
               </div>
 
