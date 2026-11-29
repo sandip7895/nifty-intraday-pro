@@ -100,8 +100,6 @@ export default function App() {
         currentPrice={currentPrice}
         priceChange={priceChange}
         priceChangePercent={priceChangePercent}
-        paperBalance={paperBalance}
-        onResetFund={resetPaperAccount}
         onOpenBacktest={() => setIsBacktestModalOpen(true)}
         isMarketOpen={isMarketOpen}
         isFeedDelayed={isFeedDelayed && !isReplaying}
@@ -230,6 +228,7 @@ export default function App() {
             />
 
             <PaperTradeManager
+              paperBalance={paperBalance}
               positions={positions}
               closedTrades={closedTrades}
               onClosePosition={closePositionManually}

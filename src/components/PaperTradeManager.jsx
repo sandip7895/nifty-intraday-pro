@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { RotateCcw, Trash2, ArrowUpRight, ArrowDownRight, Layers } from 'lucide-react';
+import { RotateCcw, Trash2, ArrowUpRight, ArrowDownRight, Layers, Wallet } from 'lucide-react';
 
 export default function PaperTradeManager({
+  paperBalance = 100000,
   positions = [],
   closedTrades = [],
   onClosePosition,
@@ -59,10 +60,35 @@ export default function PaperTradeManager({
           </button>
         </div>
 
-        {/* Right: Net P&L & Clear History */}
-        <div className="flex items-center gap-2 text-xs font-mono">
+        {/* Right: Wallet Balance + Net P&L & Clear History */}
+        <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono">
+          {/* Virtual Wallet Funds Display with Reset */}
+          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/90 px-1.5 sm:px-2 py-0.5 rounded-lg shrink-0">
+            <Wallet className="w-3 h-3 text-slate-500 shrink-0" />
+            <span className="text-[9.5px] text-slate-400 uppercase font-sans font-medium hidden xs:inline">Bal:</span>
+            <span className="font-extrabold text-slate-800 text-[11px] sm:text-xs">
+              ₹{Math.round(paperBalance).toLocaleString('en-IN')}
+            </span>
+            {onResetAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Reset virtual funds to ₹1,00,000?')) {
+                    onResetAccount();
+                  }
+                }}
+                title="Reset Virtual Funds to ₹1,00,000"
+                className="w-3.5 h-3.5 flex items-center justify-center rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition cursor-pointer ml-0.5"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="h-3 w-[1px] bg-slate-200 shrink-0 hidden sm:block"></div>
+
           {closedTrades.length > 0 && (
-            <span className="hidden sm:inline text-[10px] text-slate-400 font-sans">
+            <span className="hidden md:inline text-[10px] text-slate-400 font-sans">
               Win Rate: <strong className="text-slate-700 font-mono">{winRate}%</strong>
             </span>
           )}
@@ -83,7 +109,7 @@ export default function PaperTradeManager({
                 }
               }}
               title="Clear paper trades & reset funds"
-              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer ml-1"
+              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer ml-0.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>

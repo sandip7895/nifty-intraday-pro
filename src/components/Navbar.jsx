@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  RotateCcw,
   BarChart2,
   Maximize2,
   Minimize2,
-  Wallet,
   Bell,
   BellOff
 } from 'lucide-react';
@@ -16,8 +14,6 @@ export default function Navbar({
   currentPrice,
   priceChange,
   priceChangePercent,
-  paperBalance,
-  onResetFund,
   onOpenBacktest,
   isMarketOpen,
   isFeedDelayed = false
@@ -176,22 +172,6 @@ export default function Navbar({
             <BarChart2 className="w-3.5 h-3.5 text-blue-600" />
             <span>Backtest Report</span>
           </button>
-
-          {/* Funds Display - Pixel-Perfect Centered Alignment */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 px-2 rounded-lg shrink-0 h-[30px] sm:h-[32px]">
-            <Wallet className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden xs:inline" />
-            <span className="text-[11px] sm:text-xs font-mono font-extrabold text-slate-800 leading-none tracking-tight flex items-center">
-              ₹{Math.round(paperBalance).toLocaleString('en-IN')}
-            </span>
-            <button
-              type="button"
-              onClick={onResetFund}
-              title="Reset Virtual Funds"
-              className="w-4 h-4 flex items-center justify-center rounded hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3 h-3" />
-            </button>
-          </div>
 
           {/* Audio Chime Alert Toggle */}
           <button
