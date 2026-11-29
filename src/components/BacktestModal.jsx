@@ -134,7 +134,7 @@ export default function BacktestModal({
               <Database className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-400" />
             </div>
             <h2 className="text-sm sm:text-base font-extrabold text-slate-900 whitespace-nowrap tracking-tight flex items-center h-full">
-              Report
+              Summary Report
             </h2>
           </div>
 
