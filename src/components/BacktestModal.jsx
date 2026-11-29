@@ -32,6 +32,7 @@ export default function BacktestModal({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
+  const [tradeOutcomeFilter, setTradeOutcomeFilter] = useState('ALL'); // 'ALL' | 'WIN' | 'LOSS'
 
   // Sync selected instrument with prop when modal opens
   useEffect(() => {
@@ -114,6 +115,15 @@ export default function BacktestModal({
   if (!isOpen) return null;
 
   const lotQty = selectedInstrument === 'SENSEX' ? 20 : 65;
+
+  const allTrades = backtestResult?.trades || [];
+  const winCount = allTrades.filter(t => t.pnl > 0).length;
+  const lossCount = allTrades.filter(t => t.pnl <= 0).length;
+  const filteredTrades = allTrades.filter(t => {
+    if (tradeOutcomeFilter === 'WIN') return t.pnl > 0;
+    if (tradeOutcomeFilter === 'LOSS') return t.pnl <= 0;
+    return true;
+  });
 
   const getTitle = () => {
     if (datePreset === '30d') return '30 Days';
@@ -370,18 +380,128 @@ export default function BacktestModal({
 
             </div>
 
-            {/* Day-by-Day Historical Trades Table with "Replay on Chart" button */}
+            {/* Day-by-Day Historical Trades Section */}
             <div className="flex-1 min-h-0 flex flex-col">
-              <div className="flex items-center justify-between gap-2 mb-1 sm:mb-1.5 shrink-0 min-w-0">
-                <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 uppercase tracking-wide whitespace-nowrap shrink-0">
-                  <span className="hidden sm:inline">Historical </span>Day Trades ({getTitle()})<span className="hidden sm:inline"> • {selectedInstrument}</span>
-                </h3>
-                <span className="text-[10px] sm:text-[11px] text-slate-400 whitespace-nowrap shrink-0">
-                  <span className="hidden sm:inline">Click </span>Replay on Chart
+              <div className="flex items-center justify-between gap-1.5 mb-1.5 shrink-0 min-w-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <h3 className="text-[11px] sm:text-xs font-bold text-slate-800 uppercase tracking-wide whitespace-nowrap">
+                    Trades ({getTitle()})
+                  </h3>
+                  {/* Quick Outcome Filter Pills */}
+                  <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setTradeOutcomeFilter('ALL')}
+                      className={`px-1.5 py-0.5 rounded transition cursor-pointer leading-none ${
+                        tradeOutcomeFilter === 'ALL'
+                          ? 'bg-white text-slate-900 shadow-2xs font-black'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      All ({allTrades.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTradeOutcomeFilter('WIN')}
+                      className={`px-1.5 py-0.5 rounded transition cursor-pointer leading-none ${
+                        tradeOutcomeFilter === 'WIN'
+                          ? 'bg-emerald-600 text-white shadow-2xs font-black'
+                          : 'text-emerald-700 hover:text-emerald-900'
+                      }`}
+                    >
+                      Wins ({winCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTradeOutcomeFilter('LOSS')}
+                      className={`px-1.5 py-0.5 rounded transition cursor-pointer leading-none ${
+                        tradeOutcomeFilter === 'LOSS'
+                          ? 'bg-rose-600 text-white shadow-2xs font-black'
+                          : 'text-rose-700 hover:text-rose-900'
+                      }`}
+                    >
+                      Losses ({lossCount})
+                    </button>
+                  </div>
+                </div>
+
+                <span className="hidden sm:inline text-[10px] text-slate-400 whitespace-nowrap">
+                  Click <strong>"Replay Day"</strong> for chart
                 </span>
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-x-auto flex-1 min-h-0 overflow-y-auto shadow-2xs">
+              {/* Mobile View (< sm): Sleek Zerodha-Style Trade Card List (No Horizontal Scroll!) */}
+              <div className="sm:hidden flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
+                {filteredTrades.map((trade, idx) => {
+                  const isProfit = trade.pnl > 0;
+                  return (
+                    <div
+                      key={trade.id || `${trade.date}-${trade.time}-${idx}`}
+                      className="bg-slate-50/70 border border-slate-200/90 rounded-xl p-2 sm:p-2.5 flex flex-col gap-1.5 shadow-2xs"
+                    >
+                      {/* Top Row: Date & Time (Left) vs P&L + Outcome Badge (Right) */}
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-sans">
+                          <span className="font-bold text-slate-900">{trade.date}</span>
+                          <span className="text-slate-300">•</span>
+                          <span className="text-[10px] text-slate-400 font-mono">{trade.time}</span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 font-mono">
+                          <span className={`text-xs font-black ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                            {isProfit ? '+' : ''}₹{trade.pnl.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                          </span>
+                          <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded leading-none ${
+                            isProfit ? 'bg-emerald-100/70 text-emerald-800 border border-emerald-200/80' : 'bg-rose-100/70 text-rose-800 border border-rose-200/80'
+                          }`}>
+                            {trade.result}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Bottom Row: Contract & Prices (Left) vs 1-Tap Replay Button (Right) */}
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60">
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-black uppercase border leading-none ${
+                              trade.type === 'BUY_CE'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-rose-50 text-rose-800 border-rose-200'
+                            }`}>
+                              {trade.type === 'BUY_CE' ? 'CALL' : 'PUT'}
+                            </span>
+                            <span className="font-bold text-xs text-slate-800 truncate">{trade.strike}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
+                            <span>₹{trade.entryPrice} → <strong className="text-slate-800">₹{trade.exitPrice}</strong></span>
+                            <span className="text-slate-300">•</span>
+                            <span>Spot ₹{trade.spotEntry}</span>
+                          </div>
+                        </div>
+
+                        {/* Replay Day Button */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const matchingSession = sessionsData.find(s => s.date === trade.rawDate || s.displayDate === trade.date);
+                            if (matchingSession) {
+                              onLoadDayToChart(matchingSession.candles, trade);
+                              onClose();
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-sans text-[10.5px] font-bold transition cursor-pointer shadow-2xs shrink-0"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5 text-white" />
+                          <span>Replay</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop View (>= sm): Complete 8-Column Data Table */}
+              <div className="hidden sm:block border border-slate-200 rounded-xl overflow-x-auto flex-1 min-h-0 overflow-y-auto shadow-2xs">
                 <table className="w-full text-xs text-left min-w-[620px]">
                   <thead className="bg-slate-50/95 border-b border-slate-200 text-slate-500 text-[10px] uppercase font-bold sticky top-0 backdrop-blur-xs">
                     <tr>
@@ -396,7 +516,7 @@ export default function BacktestModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
-                    {backtestResult.trades.map((trade, idx) => {
+                    {filteredTrades.map((trade, idx) => {
                       const isProfit = trade.pnl > 0;
                       return (
                         <tr key={trade.id || `${trade.date}-${trade.time}-${idx}`} className="hover:bg-blue-50/40 transition">
