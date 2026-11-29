@@ -122,8 +122,8 @@ export default function BacktestModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-5 overflow-hidden">
-      <div className="relative w-full max-w-4xl bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 sm:p-4.5 max-h-[88dvh] sm:max-h-[88vh] flex flex-col overflow-hidden my-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-1.5 sm:p-4 overflow-hidden">
+      <div className="relative w-full max-w-4xl bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 sm:p-4.5 h-[94dvh] sm:h-[90vh] max-h-[95dvh] sm:max-h-[92vh] flex flex-col overflow-hidden my-auto">
 
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100 shrink-0 min-w-0">
