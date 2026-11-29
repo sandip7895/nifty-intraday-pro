@@ -146,21 +146,6 @@ export default function TradingChart({
   const prevModeRef = useRef(chartMode);
   const prevInstrumentRef = useRef(instrument);
 
-  // When switching chartMode ('SPOT' vs 'OPTION') or instrument ('NIFTY' vs 'SENSEX'),
-  // flag uninitialized so the chart fits the new view once smoothly
-  useEffect(() => {
-    if (prevInstrumentRef.current !== instrument) {
-      prevInstrumentRef.current = instrument;
-      prevModeRef.current = chartMode;
-      isInitializedRef.current = false;
-      // Re-create chart on instrument switch so price scales & axes match new index
-      initChartInstance();
-    } else if (prevModeRef.current !== chartMode) {
-      prevModeRef.current = chartMode;
-      isInitializedRef.current = false;
-    }
-  }, [chartMode, instrument, initChartInstance]);
-
   const isSensex = instrument === 'SENSEX' || activeSignal?.instrument === 'SENSEX';
   const isCe = activeSignal ? activeSignal.action === 'BUY_CE' || !activeSignal.action?.includes('PE') : true;
   const dynamicStrikeName = activeSignal?.strikeName || (isSensex ? 'SENSEX 82000 CE' : 'NIFTY 25250 CE');
@@ -338,6 +323,20 @@ export default function TradingChart({
       }
     };
   }, [initChartInstance]);
+
+  // When switching chartMode ('SPOT' vs 'OPTION') or instrument ('NIFTY' vs 'SENSEX'),
+  // flag uninitialized and recreate chart so the new view fits cleanly
+  useEffect(() => {
+    if (prevInstrumentRef.current !== instrument) {
+      prevInstrumentRef.current = instrument;
+      prevModeRef.current = chartMode;
+      isInitializedRef.current = false;
+      initChartInstance();
+    } else if (prevModeRef.current !== chartMode) {
+      prevModeRef.current = chartMode;
+      isInitializedRef.current = false;
+    }
+  }, [chartMode, instrument, initChartInstance]);
 
   // =========================================================================
   // 2. SMOOTH REAL-TIME DATA & SIGNAL UPDATE (Updates in-place without blinking)
