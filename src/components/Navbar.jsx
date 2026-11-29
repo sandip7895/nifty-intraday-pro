@@ -79,12 +79,12 @@ export default function Navbar({
               <span className="font-black text-slate-900 text-xs sm:text-sm tracking-tight font-sans">
                 INTRADAY
               </span>
-              <span className="px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase tracking-wider bg-slate-900 text-white shadow-2xs font-sans">
-                MASTER
+              <span className="px-1 py-0.2 rounded text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider bg-blue-600 text-white shadow-2xs font-mono">
+                PRO
               </span>
             </div>
             <span className="text-[7px] sm:text-[7.5px] text-slate-400 font-extrabold tracking-widest uppercase mt-0.5 font-sans">
-              PRO TERMINAL
+              TERMINAL
             </span>
           </div>
         </div>
