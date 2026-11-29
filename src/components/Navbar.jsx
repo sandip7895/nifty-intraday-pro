@@ -2,11 +2,8 @@ import React, { useState, useEffect } from 'react';
 import {
   BarChart2,
   Maximize2,
-  Minimize2,
-  Bell,
-  BellOff
+  Minimize2
 } from 'lucide-react';
-import { isSoundEnabled, setSoundEnabled, playSignalChime } from '../services/audioService';
 
 export default function Navbar({
   selectedInstrument = 'NIFTY',
@@ -20,16 +17,6 @@ export default function Navbar({
 }) {
   const isUp = priceChange >= 0;
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [soundOn, setSoundOn] = useState(isSoundEnabled());
-
-  const handleToggleSound = () => {
-    const next = !soundOn;
-    setSoundOn(next);
-    setSoundEnabled(next);
-    if (next) {
-      playSignalChime();
-    }
-  };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -171,19 +158,6 @@ export default function Navbar({
           >
             <BarChart2 className="w-3.5 h-3.5 text-blue-600" />
             <span>Backtest Report</span>
-          </button>
-
-          {/* Audio Chime Alert Toggle */}
-          <button
-            onClick={handleToggleSound}
-            title={soundOn ? 'Trade Sound Alerts: Enabled (Click to Mute)' : 'Trade Sound Alerts: Muted (Click to Enable)'}
-            className={`w-[30px] sm:w-[32px] h-[30px] sm:h-[32px] rounded-lg border transition cursor-pointer flex items-center justify-center shrink-0 ${
-              soundOn
-                ? 'bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100'
-                : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            {soundOn ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
           </button>
 
           {/* Native Fullscreen (Desktop only) */}
