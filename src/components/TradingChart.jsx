@@ -625,36 +625,32 @@ export default function TradingChart({
     <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs flex flex-col h-full w-full relative">
 
       {/* Zerodha Kite Style Chart Header */}
-      <div className="flex flex-wrap items-center justify-between px-3 py-1.5 border-b border-slate-200 bg-white shrink-0 gap-2">
+      <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 border-b border-slate-200 bg-white shrink-0 gap-2 min-w-0">
 
         {/* Left: Ticker & Dynamic Mode Switcher (SPOT vs ACTIVE OPTION) */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Dynamic Switcher Pill */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0">
             <button
               type="button"
               onClick={() => handleSetChartMode('SPOT')}
-              className={`px-2 py-0.5 text-[11px] sm:text-xs font-bold rounded-md transition cursor-pointer ${chartMode === 'SPOT'
+              className={`px-2 py-0.5 text-[11px] sm:text-xs font-bold rounded-md transition cursor-pointer whitespace-nowrap ${chartMode === 'SPOT'
                 ? 'bg-white text-slate-900 shadow-2xs font-black'
                 : 'text-slate-500 hover:text-slate-800'
                 }`}
             >
-              {instrument === 'SENSEX' ? 'SENSEX SPOT' : 'NIFTY SPOT'}
+              <span className="hidden sm:inline">{instrument === 'SENSEX' ? 'SENSEX ' : 'NIFTY '}</span>SPOT
             </button>
             <button
               type="button"
               onClick={() => handleSetChartMode('OPTION')}
-              className={`px-2 py-0.5 text-[11px] sm:text-xs font-bold rounded-md transition cursor-pointer flex items-center gap-1.5 ${chartMode === 'OPTION'
+              className={`px-2 py-0.5 text-[11px] sm:text-xs font-bold rounded-md transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${chartMode === 'OPTION'
                 ? (isCe ? 'bg-emerald-600 text-white shadow-2xs font-black' : 'bg-rose-600 text-white shadow-2xs font-black')
                 : 'text-slate-600 hover:text-slate-900'
                 }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${chartMode === 'OPTION' ? 'bg-white' : (isCe ? 'bg-emerald-500' : 'bg-rose-500')} animate-pulse`}></span>
               <span>{dynamicStrikeName}</span>
-              <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono font-bold ${chartMode === 'OPTION' ? 'bg-black/25 text-white' : 'bg-slate-200 text-slate-700'
-                }`}>
-                {chartMode === 'OPTION' ? 'OPTION CHART' : (isCe ? 'CE' : 'PE')}
-              </span>
             </button>
           </div>
         </div>
@@ -676,11 +672,11 @@ export default function TradingChart({
         </div>
 
         {/* Right: VWAP Toggle */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {currentVWAP > 0 && (
             <button
               onClick={() => setShowVWAP(!showVWAP)}
-              className={`px-2 py-0.5 text-[10px] rounded font-medium border transition cursor-pointer ${showVWAP
+              className={`px-2 py-0.5 text-[10px] sm:text-[11px] rounded font-medium border transition cursor-pointer shrink-0 whitespace-nowrap ${showVWAP
                 ? 'bg-blue-50 text-blue-600 border-blue-200'
                 : 'bg-white text-slate-400 border-slate-200'
                 }`}
