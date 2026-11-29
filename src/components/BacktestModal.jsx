@@ -8,8 +8,7 @@ import {
   Loader2,
   TrendingUp,
   TrendingDown,
-  RotateCcw,
-  Info
+  RotateCcw
 } from 'lucide-react';
 import {
   fetchHistoricalCandles,
@@ -33,7 +32,6 @@ export default function BacktestModal({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
-  const [showFeedInfo, setShowFeedInfo] = useState(false);
 
   // Sync selected instrument with prop when modal opens
   useEffect(() => {
@@ -245,39 +243,7 @@ export default function BacktestModal({
                 </button>
               </div>
 
-              {/* Exchange Feed Limit Info Pill */}
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setShowFeedInfo(!showFeedInfo)}
-                  className="flex items-center gap-1 text-[10px] text-slate-500 hover:text-blue-600 bg-white border border-slate-200/80 px-1.5 py-0.5 rounded transition cursor-pointer"
-                  title="Why up to 60 days? Click to see exchange data retention rules"
-                >
-                  <Info className="w-3 h-3 text-blue-500 shrink-0" />
-                  <span className="hidden sm:inline">Feed Limit: Max 60 Sessions (~3 Months)</span>
-                  <span className="sm:hidden">Feed Info</span>
-                </button>
-              </div>
-
             </div>
-
-            {/* Feed Explanation Dropdown (Explains 60D max intraday limit vs 6M/1Y) */}
-            {showFeedInfo && (
-              <div className="mt-1.5 pt-1.5 border-t border-slate-200 text-[11px] text-slate-600 bg-blue-50/50 p-2 rounded-lg flex items-start justify-between gap-2">
-                <div>
-                  <strong className="text-slate-800">Why up to 60 trading days (~3 calendar months)?</strong>
-                  <p className="mt-0.5 text-slate-600">
-                    Free live market feeds (Yahoo Finance / NSE) strictly store granular <strong>5-minute intraday candles</strong> for a maximum of 60 trading days (over 4,500 candles). For periods beyond 60 days (e.g. 6 Months or 1 Year), exchanges only provide 1-Day EOD candles where 5-min ORB breakout and EMA strategies cannot execute.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowFeedInfo(false)}
-                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
 
             {/* Custom Date Pickers */}
             {showCustomPicker && (
