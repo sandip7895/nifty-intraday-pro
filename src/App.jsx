@@ -108,37 +108,6 @@ export default function App() {
       {/* Main Dashboard Container */}
       <main className="flex-1 min-h-0 w-full p-2 sm:p-3 flex flex-col gap-2.5 overflow-y-auto lg:overflow-hidden pb-20 lg:pb-2.5">
 
-        {/* Mobile View Switcher - Modern Segmented Control */}
-        <div className="lg:hidden flex items-center bg-slate-200/70 p-1 rounded-xl shrink-0 shadow-2xs">
-          <button
-            onClick={() => setMobileTab('all')}
-            className={`flex-1 py-1.5 text-xs text-center rounded-lg transition-all cursor-pointer ${mobileTab === 'all'
-              ? 'bg-white text-blue-600 font-extrabold shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 font-medium'
-              }`}
-          >
-            Overview
-          </button>
-          <button
-            onClick={() => setMobileTab('chart')}
-            className={`flex-1 py-1.5 text-xs text-center rounded-lg transition-all cursor-pointer ${mobileTab === 'chart'
-              ? 'bg-white text-blue-600 font-extrabold shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 font-medium'
-              }`}
-          >
-            Chart
-          </button>
-          <button
-            onClick={() => setMobileTab('signal')}
-            className={`flex-1 py-1.5 text-xs text-center rounded-lg transition-all cursor-pointer ${mobileTab === 'signal'
-              ? 'bg-white text-blue-600 font-extrabold shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 font-medium'
-              }`}
-          >
-            Trade Signal
-          </button>
-        </div>
-
         {/* Replay Banner if in Historical Replay Mode */}
         {isReplaying && (
           <div className="bg-slate-900 border border-slate-800 text-white px-3 py-1.5 rounded-xl shadow-xs flex items-center justify-between gap-2 shrink-0">
