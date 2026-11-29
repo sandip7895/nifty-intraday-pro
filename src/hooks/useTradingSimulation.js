@@ -67,6 +67,8 @@ export function useTradingSimulation() {
   const [confirmedTrade, setConfirmedTrade] = useState(null);
   const [isMarketOpen, setIsMarketOpen] = useState(checkIsMarketOpen());
   const [isFeedDelayed, setIsFeedDelayed] = useState(false);
+  const [isPreviousSessionShowing, setIsPreviousSessionShowing] = useState(false);
+  const [isLiveSession, setIsLiveSession] = useState(false);
   const [sessionDisplayDate, setSessionDisplayDate] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -136,8 +138,8 @@ export function useTradingSimulation() {
   const isFetchingRef = useRef(false); // Guard to prevent overlapping fetches during ultra-fast 3s polling
 
   // Fetch real market session for the selected instrument
-  const loadRealMarketData = useCallback(async (targetInstrument = instrument, silent = false) => {
-    if (isFetchingRef.current) return;
+  const loadRealMarketData = useCallback(async (targetInstrument = instrument, silent = false, force = false) => {
+    if (isFetchingRef.current && !force && activeInstrumentRef.current === targetInstrument) return;
     isFetchingRef.current = true;
     try {
       if (!silent) setIsLoading(true);
@@ -151,6 +153,8 @@ export function useTradingSimulation() {
         setCandles(data.candles);
         setPrevDay(data.prevDay);
         setIsFeedDelayed(Boolean(data.isFeedDelayed));
+        setIsPreviousSessionShowing(Boolean(data.isPreviousSessionShowing));
+        setIsLiveSession(Boolean(data.isLiveSession));
         setSessionDisplayDate(data.sessionDisplayDate || '');
 
         let finalTrade = data.confirmedTrade;
@@ -200,6 +204,7 @@ export function useTradingSimulation() {
   const selectInstrument = useCallback((newInstrument) => {
     if (newInstrument === instrument) return;
     activeInstrumentRef.current = newInstrument;
+    isFetchingRef.current = false; // Immediately release lock for instant switch
     setInstrument(newInstrument);
     setCandles([]);
     setConfirmedTrade(null);
@@ -208,12 +213,13 @@ export function useTradingSimulation() {
   // Fetch on mount or when instrument changes + ultra-fast 3s live market polling
   useEffect(() => {
     activeInstrumentRef.current = instrument;
-    loadRealMarketData(instrument, false);
+    isFetchingRef.current = false;
+    loadRealMarketData(instrument, false, true); // Force immediate fetch!
 
     const interval = setInterval(() => {
       const open = checkIsMarketOpen();
       setIsMarketOpen(open);
-      loadRealMarketData(instrument, true);
+      loadRealMarketData(instrument, true, false);
     }, 3000); // 3s ultra-fast live polling
 
     return () => clearInterval(interval);
@@ -498,9 +504,11 @@ export function useTradingSimulation() {
     resetPaperAccount,
     isMarketOpen,
     isFeedDelayed,
+    isPreviousSessionShowing,
+    isLiveSession,
     sessionDisplayDate,
     isLoading,
     error,
-    refreshData: () => loadRealMarketData(instrument)
+    refreshData: () => loadRealMarketData(instrument, false, true)
   };
 }

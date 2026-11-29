@@ -33,6 +33,8 @@ export default function App() {
     resetPaperAccount,
     isMarketOpen,
     isFeedDelayed,
+    isPreviousSessionShowing,
+    isLiveSession,
     sessionDisplayDate,
     isLoading,
     error: apiError
@@ -159,13 +161,13 @@ export default function App() {
           </div>
         )}
 
-        {/* Delayed Exchange Feed Banner (e.g. BSE SENSEX has 15-min opening delay on free Yahoo feed) */}
-        {!isReplaying && isFeedDelayed && (
+        {/* Previous Session Fallback Banner (Only shown in early morning when today's candles have not arrived yet) */}
+        {!isReplaying && isPreviousSessionShowing && (
           <div className="bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1.5 rounded-xl shadow-2xs flex items-center justify-between gap-2 shrink-0 text-xs">
             <div className="flex items-center gap-2 font-medium">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
               <span>
-                <strong>{instrument === 'SENSEX' ? 'BSE SENSEX' : 'NIFTY 50'} Feed 15-Min Delayed:</strong> Showing previous session (<strong>{sessionDisplayDate || 'Yesterday'}</strong>) until today&apos;s candles begin streaming (~09:30 AM).
+                <strong>{instrument === 'SENSEX' ? 'BSE SENSEX' : 'NIFTY 50'} Feed Opening:</strong> Showing previous session (<strong>{sessionDisplayDate || 'Yesterday'}</strong>) until today&apos;s first candle streams (~09:20 AM).
               </span>
             </div>
             {instrument === 'SENSEX' && (
@@ -173,9 +175,21 @@ export default function App() {
                 onClick={() => selectInstrument('NIFTY')}
                 className="px-2.5 py-0.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-[11px] font-bold transition shrink-0 cursor-pointer"
               >
-                Switch to Live NIFTY 50
+                Switch to NIFTY 50
               </button>
             )}
+          </div>
+        )}
+
+        {/* Live BSE Feed Latency Note (Shown only when today's live candles ARE streaming, informing user of ~15-min free exchange latency) */}
+        {!isReplaying && !isPreviousSessionShowing && isFeedDelayed && (
+          <div className="bg-blue-50/80 border border-blue-200/80 text-blue-900 px-3 py-1.5 rounded-xl shadow-2xs flex items-center justify-between gap-2 shrink-0 text-xs">
+            <div className="flex items-center gap-2 font-medium">
+              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
+              <span>
+                <strong>{instrument === 'SENSEX' ? 'BSE SENSEX' : 'NIFTY 50'} Live Feed Active ({sessionDisplayDate}):</strong> Today&apos;s live candles &amp; V3 Institutional Signals are running. Free exchange data has ~10-15m update interval.
+              </span>
+            </div>
           </div>
         )}
 

@@ -605,6 +605,7 @@ export async function fetchLatestSession(instrumentKey = 'NIFTY') {
   const isLiveSession = (latestDate === todayIST) && isMarketHours;
   const regularMarketTime = result?.meta?.regularMarketTime;
   const feedLagMinutes = regularMarketTime ? Math.max(0, Math.round((Date.now() / 1000 - regularMarketTime) / 60)) : 0;
+  const isPreviousSessionShowing = isMarketHours && (latestDate !== todayIST);
   const isFeedDelayed = isMarketHours && (latestDate !== todayIST || feedLagMinutes >= 5);
   const sessionDisplayDate = new Date(latestDate + 'T09:15:00+05:30').toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -648,6 +649,7 @@ export async function fetchLatestSession(instrumentKey = 'NIFTY') {
     sessionDisplayDate,
     isLiveSession,
     isFeedDelayed,
+    isPreviousSessionShowing,
     regularMarketPrice: liveMarketPrice || currentSessionCandles[currentSessionCandles.length - 1].close,
     instrument: config.id,
     lotSize: config.lotSize

@@ -149,12 +149,17 @@ export default function TradingChart({
   // When switching chartMode ('SPOT' vs 'OPTION') or instrument ('NIFTY' vs 'SENSEX'),
   // flag uninitialized so the chart fits the new view once smoothly
   useEffect(() => {
-    if (prevModeRef.current !== chartMode || prevInstrumentRef.current !== instrument) {
-      prevModeRef.current = chartMode;
+    if (prevInstrumentRef.current !== instrument) {
       prevInstrumentRef.current = instrument;
+      prevModeRef.current = chartMode;
+      isInitializedRef.current = false;
+      // Re-create chart on instrument switch so price scales & axes match new index
+      initChartInstance();
+    } else if (prevModeRef.current !== chartMode) {
+      prevModeRef.current = chartMode;
       isInitializedRef.current = false;
     }
-  }, [chartMode, instrument]);
+  }, [chartMode, instrument, initChartInstance]);
 
   const isSensex = instrument === 'SENSEX' || activeSignal?.instrument === 'SENSEX';
   const isCe = activeSignal ? activeSignal.action === 'BUY_CE' || !activeSignal.action?.includes('PE') : true;
@@ -584,16 +589,21 @@ export default function TradingChart({
     }
 
     // Fit / scroll to real time ONLY on initial load or explicit mode/instrument switch!
-    // NEVER on the recurring 20-second live polling refreshes, keeping zoom and pan rock-steady!
+    // NEVER on the recurring 3-second live polling refreshes, keeping zoom and pan rock-steady!
     if (!isInitializedRef.current && formattedCandles.length > 0) {
-      if (formattedCandles.length >= 25) {
-        chart.timeScale().fitContent();
-      } else {
-        chart.timeScale().applyOptions({
-          barSpacing: 14,
-          rightOffset: Math.max(12, 40 - formattedCandles.length)
-        });
-        chart.timeScale().scrollToRealTime();
+      try {
+        chart.priceScale('right').applyOptions({ autoScale: true });
+        if (formattedCandles.length >= 25) {
+          chart.timeScale().fitContent();
+        } else {
+          chart.timeScale().applyOptions({
+            barSpacing: 14,
+            rightOffset: Math.max(12, 40 - formattedCandles.length)
+          });
+          chart.timeScale().scrollToRealTime();
+        }
+      } catch (e) {
+        // ignore
       }
       isInitializedRef.current = true;
     }
