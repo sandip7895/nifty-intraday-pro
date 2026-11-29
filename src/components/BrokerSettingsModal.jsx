@@ -153,7 +153,7 @@ export default function BrokerSettingsModal({ isOpen, onClose }) {
               type="text"
               value={clientCodeInput}
               onChange={(e) => setClientCodeInput(e.target.value)}
-              placeholder="e.g. CPKPP0455F"
+              placeholder="e.g. USER12345"
               className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 text-slate-900 font-mono font-bold text-xs transition"
             />
           </div>
@@ -193,19 +193,7 @@ export default function BrokerSettingsModal({ isOpen, onClose }) {
             />
           </div>
 
-          {/* Quick Fill Button if empty */}
-          {!apiKeyInput && (
-            <button
-              type="button"
-              onClick={() => {
-                setClientCodeInput('CPKPP0455F');
-                setApiKeyInput('rx6NxHZxguxAfplD3yFGYvdiCJtCtjTXeIgjEm+4DtU=');
-              }}
-              className="text-[10.5px] font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer underline block text-left"
-            >
-              + Quick-Fill My Verified Credentials (CPKPP0455F)
-            </button>
-          )}
+
 
           {/* High-Availability Fallback Info */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-[10.5px] text-slate-600 flex items-start gap-2">
