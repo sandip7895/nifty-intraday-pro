@@ -9,6 +9,7 @@ import {
   CrosshairMode
 } from 'lightweight-charts';
 import { Database } from 'lucide-react';
+import { calcOptionPriceFromSpot } from '../services/marketDataService';
 
 // Custom Canvas Primitive to render solid background badges for Entry & Target signals
 class SignalBadgesPrimitive {
@@ -155,6 +156,9 @@ export default function TradingChart({
   const target1Price = activeSignal?.optionTarget1 || Number((baseEntryPrice * 1.18).toFixed(1));
   const target2Price = activeSignal?.optionTarget2 || Number((baseEntryPrice * 1.45).toFixed(1));
   const slPrice = activeSignal?.optionSl || Number((baseEntryPrice * 0.86).toFixed(1));
+  const t1Pct = baseEntryPrice > 0 ? Math.round(((target1Price - baseEntryPrice) / baseEntryPrice) * 100) : 18;
+  const t2Pct = baseEntryPrice > 0 ? Math.round(((target2Price - baseEntryPrice) / baseEntryPrice) * 100) : 45;
+  const slPct = baseEntryPrice > 0 ? Math.round(((baseEntryPrice - slPrice) / baseEntryPrice) * 100) : 14;
 
   // =========================================================================
   // 1. CHART INSTANCE FACTORY (Created safely, auto-recovered if missing)
@@ -353,27 +357,16 @@ export default function TradingChart({
     let formattedCandles = [];
 
     if (chartMode === 'OPTION') {
-      const calcOptPrice = (spotDiff) => {
-        if (spotDiff <= 0) {
-          const effectiveDelta = Math.max(0.35, delta + (spotDiff / 600) * 0.15);
-          return Math.max(1, baseEntryPrice + spotDiff * effectiveDelta);
-        } else {
-          // Gamma acceleration & IV expansion as option moves in-the-money, mirroring real broker option pricing
-          const effectiveDelta = Math.min(1.15, delta + (spotDiff / 250) * 0.55);
-          return Math.max(1, baseEntryPrice + spotDiff * effectiveDelta);
-        }
-      };
-
       formattedCandles = candles.map(c => {
         const openDelta = isCe ? (c.open - spotEntry) : (spotEntry - c.open);
         const highDelta = isCe ? (c.high - spotEntry) : (spotEntry - c.low);
         const lowDelta = isCe ? (c.low - spotEntry) : (spotEntry - c.high);
         const closeDelta = isCe ? (c.close - spotEntry) : (spotEntry - c.close);
 
-        const o = Number(calcOptPrice(openDelta).toFixed(2));
-        const h = Number(calcOptPrice(highDelta).toFixed(2));
-        const l = Number(calcOptPrice(lowDelta).toFixed(2));
-        const cl = Number(calcOptPrice(closeDelta).toFixed(2));
+        const o = calcOptionPriceFromSpot(baseEntryPrice, openDelta, delta, 2);
+        const h = calcOptionPriceFromSpot(baseEntryPrice, highDelta, delta, 2);
+        const l = calcOptionPriceFromSpot(baseEntryPrice, lowDelta, delta, 2);
+        const cl = calcOptionPriceFromSpot(baseEntryPrice, closeDelta, delta, 2);
         return {
           time: c.time,
           open: o,
@@ -475,7 +468,7 @@ export default function TradingChart({
           lineWidth: 2,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: isMobileScreen ? 'TGT 1' : `TARGET 1: ₹${target1LinePrice} (+18%)`
+          title: isMobileScreen ? 'TGT 1' : `TARGET 1: ₹${target1LinePrice} (+${t1Pct}%)`
         });
 
         const l3 = candleSeries.createPriceLine({
@@ -484,7 +477,7 @@ export default function TradingChart({
           lineWidth: 2,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: isMobileScreen ? 'TGT 2' : `TARGET 2: ₹${target2LinePrice} (+45%)`
+          title: isMobileScreen ? 'TGT 2' : `TARGET 2: ₹${target2LinePrice} (+${t2Pct}%)`
         });
 
         const l4 = candleSeries.createPriceLine({
@@ -493,7 +486,7 @@ export default function TradingChart({
           lineWidth: 2,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: isMobileScreen ? 'SL' : `SL: ₹${slLinePrice} (-14%)`
+          title: isMobileScreen ? 'SL' : `SL: ₹${slLinePrice} (-${slPct}%)`
         });
 
         priceLinesRef.current = [l1, l2, l3, l4];
@@ -533,14 +526,17 @@ export default function TradingChart({
       }
 
       const badges = [];
+      // On OPTION chart, CALL and PUT both aim UP for target and DOWN for SL.
+      // On SPOT chart, CALL aims UP while PUT aims DOWN.
+      const isBullishOnChart = chartMode === 'OPTION' ? true : isCe;
 
       if (entryIdx >= 0 && formattedCandles[entryIdx]) {
         const entryCandle = formattedCandles[entryIdx];
         const badgeEntryPrice = chartMode === 'OPTION' ? baseEntryPrice : spotEntry;
         badges.push({
           time: entryCandle.time,
-          price: isCe ? entryCandle.low : entryCandle.high,
-          isAbove: !isCe,
+          price: isBullishOnChart ? entryCandle.low : entryCandle.high,
+          isAbove: !isBullishOnChart,
           text: isMobileScreen
             ? (isCe ? '▲ BUY CALL' : '▼ BUY PUT')
             : (chartMode === 'OPTION'
@@ -560,13 +556,15 @@ export default function TradingChart({
       if (isFinalizedOutcome && exitIdx >= 0 && exitIdx >= entryIdx && formattedCandles[exitIdx]) {
         const exitCandle = formattedCandles[exitIdx];
         const isTargetHit = activeSignal.status === 'TARGET_HIT' || activeSignal.result?.includes('Target');
-        const pnlText = activeSignal.pnl ? (activeSignal.pnl > 0 ? `+₹${activeSignal.pnl}` : `-₹${Math.abs(activeSignal.pnl)}`) : '+₹2048';
-        const badgeExitPrice = chartMode === 'OPTION' ? (isTargetHit ? target1Price : slPrice) : null;
+        const pnlText = activeSignal.pnl != null ? (activeSignal.pnl > 0 ? `+₹${activeSignal.pnl}` : `-₹${Math.abs(activeSignal.pnl)}`) : '+₹0';
+        const badgeExitPrice = chartMode === 'OPTION' ? (activeSignal.exitPrice || (isTargetHit ? target1Price : slPrice)) : null;
+        // Target hits at the profit extreme; SL hits at the opposite (loss) extreme
+        const exitAtTop = isTargetHit ? isBullishOnChart : !isBullishOnChart;
 
         badges.push({
           time: exitCandle.time,
-          price: isCe ? exitCandle.high : exitCandle.low,
-          isAbove: isCe,
+          price: exitAtTop ? exitCandle.high : exitCandle.low,
+          isAbove: exitAtTop,
           text: isMobileScreen
             ? (isTargetHit ? `🎯 TGT HIT` : `🛑 SL HIT`)
             : (chartMode === 'OPTION'
@@ -614,10 +612,16 @@ export default function TradingChart({
     activeSignal?.action,
     activeSignal?.strikeName,
     activeSignal?.optionEntry,
+    activeSignal?.optionTarget1,
+    activeSignal?.optionTarget2,
+    activeSignal?.optionSl,
     activeSignal?.spotTrigger,
     activeSignal?.entryCandleIndex,
     activeSignal?.exitCandleIndex,
     activeSignal?.status,
+    activeSignal?.result,
+    activeSignal?.pnl,
+    activeSignal?.exitPrice,
     activeSignal?.timestamp
   ]);
 
@@ -701,15 +705,15 @@ export default function TradingChart({
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[11px] text-slate-600">
-              T1: <strong className="text-emerald-700 font-mono font-bold">₹{target1Price} (+18%)</strong>
+              T1: <strong className="text-emerald-700 font-mono font-bold">₹{target1Price} (+{t1Pct}%)</strong>
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[11px] text-slate-600">
-              T2: <strong className="text-emerald-700 font-mono font-bold">₹{target2Price} (+45%)</strong>
+              T2: <strong className="text-emerald-700 font-mono font-bold">₹{target2Price} (+{t2Pct}%)</strong>
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[11px] text-slate-600">
-              SL: <strong className="text-rose-700 font-mono font-bold">₹{slPrice} (-14%)</strong>
+              SL: <strong className="text-rose-700 font-mono font-bold">₹{slPrice} (-{slPct}%)</strong>
             </span>
           </div>
           <button

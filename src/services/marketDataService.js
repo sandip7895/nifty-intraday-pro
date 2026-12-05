@@ -169,6 +169,20 @@ export function calculateDynamicOptionPremium(spotPrice, strikePrice, optionType
   return Number(Math.max(5, effectivePremium).toFixed(1));
 }
 
+// Unified Spot -> Option price conversion so Spot Chart, Option Chart, Signal Engine, and Paper Trading stay 100% synchronized
+export function calcOptionPriceFromSpot(entryPrice, spotDiff, delta = 0.52, decimals = 1) {
+  const factor = Math.pow(10, decimals);
+  return Math.round(Math.max(1, entryPrice + spotDiff * delta) * factor) / factor;
+}
+
+function formatOutcomeResult(entryPrice, exitPrice, outcome) {
+  const pct = entryPrice > 0 ? Math.abs(Math.round(((exitPrice - entryPrice) / entryPrice) * 100)) : 0;
+  if (outcome === 'TARGET_HIT') {
+    return `Target 1 Achieved (+${pct}%)`;
+  }
+  return `SL Hit (-${pct}%)`;
+}
+
 // Single Unified Session Trade Evaluator (V3 Pro Institutional Engine)
 // Incorporates:
 // 1. Day Open Alignment Rule (Prevents counter-trend fake setups)
@@ -381,16 +395,15 @@ export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumen
       const worstSpotDelta = isCe ? (kc.low - triggeredTrade.spotEntry) : (triggeredTrade.spotEntry - kc.high);
       const closeSpotDelta = isCe ? (kc.close - triggeredTrade.spotEntry) : (triggeredTrade.spotEntry - kc.close);
 
-      // Realistic option delta with Gamma & IV expansion for momentum breakouts
-      const effDelta = Math.min(1.15, config.delta + (Math.max(0, bestSpotDelta) / 200) * 0.55);
-      const maxOptPrice = Number(Math.max(1, triggeredTrade.entryPrice + bestSpotDelta * effDelta).toFixed(1));
-      const minOptPrice = Number(Math.max(1, triggeredTrade.entryPrice + worstSpotDelta * config.delta).toFixed(1));
-      const closeOptPrice = Number(Math.max(1, triggeredTrade.entryPrice + closeSpotDelta * config.delta).toFixed(1));
+      // Unified Option pricing matching Spot delta 1:1 so Spot Chart, Option Chart, and Signal Engine never disagree
+      const maxOptPrice = calcOptionPriceFromSpot(triggeredTrade.entryPrice, bestSpotDelta, config.delta, 1);
+      const minOptPrice = calcOptionPriceFromSpot(triggeredTrade.entryPrice, worstSpotDelta, config.delta, 1);
+      const closeOptPrice = calcOptionPriceFromSpot(triggeredTrade.entryPrice, closeSpotDelta, config.delta, 1);
       currentOptPrice = closeOptPrice;
 
-      // Target 1 / SL Evaluation: Achieved if Spot reaches target points or Option reaches target premium
-      const isTargetReached = bestSpotDelta >= config.target1SpotPts || maxOptPrice >= triggeredTrade.target1;
-      const isSlBreached = worstSpotDelta <= -config.slSpotPts || minOptPrice <= triggeredTrade.sl;
+      // Target 1 / SL Evaluation: Synchronized strictly with Spot Target/SL lines & Option Target/SL levels
+      const isTargetReached = bestSpotDelta >= config.target1SpotPts;
+      const isSlBreached = worstSpotDelta <= -config.slSpotPts;
 
       if (isTargetReached && !isSlBreached) {
         outcome = 'TARGET_HIT';
@@ -442,10 +455,10 @@ export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumen
     triggeredTrade.exitCandleIndex = exitCandleIndex;
     triggeredTrade.pnl = pnl;
     if (outcome === 'TARGET_HIT') {
-      triggeredTrade.result = 'Target 1 Achieved (+18%)';
+      triggeredTrade.result = formatOutcomeResult(triggeredTrade.entryPrice, exitPrice, 'TARGET_HIT');
       triggeredTrade.accuracy = 90;
     } else if (outcome === 'SL_HIT') {
-      triggeredTrade.result = 'SL Hit (-14%)';
+      triggeredTrade.result = formatOutcomeResult(triggeredTrade.entryPrice, exitPrice, 'SL_HIT');
       triggeredTrade.accuracy = 50;
     } else {
       triggeredTrade.result = null;
@@ -474,13 +487,10 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
     const worstSpotDelta = isCe ? (kc.low - lockedTrade.spotEntry) : (lockedTrade.spotEntry - kc.high);
     const closeSpotDelta = isCe ? (kc.close - lockedTrade.spotEntry) : (lockedTrade.spotEntry - kc.close);
 
-    const effDelta = Math.min(1.15, config.delta + (Math.max(0, bestSpotDelta) / 200) * 0.55);
-    const maxOptPrice = Number(Math.max(1, lockedTrade.entryPrice + bestSpotDelta * effDelta).toFixed(1));
-    const minOptPrice = Number(Math.max(1, lockedTrade.entryPrice + worstSpotDelta * config.delta).toFixed(1));
-    const closeOptPrice = Number(Math.max(1, lockedTrade.entryPrice + closeSpotDelta * config.delta).toFixed(1));
+    const closeOptPrice = calcOptionPriceFromSpot(lockedTrade.entryPrice, closeSpotDelta, config.delta, 1);
 
-    const isTargetReached = bestSpotDelta >= config.target1SpotPts || maxOptPrice >= lockedTrade.target1;
-    const isSlBreached = worstSpotDelta <= -config.slSpotPts || minOptPrice <= lockedTrade.sl;
+    const isTargetReached = bestSpotDelta >= config.target1SpotPts;
+    const isSlBreached = worstSpotDelta <= -config.slSpotPts;
 
     if (isTargetReached && !isSlBreached) {
       return {
@@ -490,7 +500,7 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
         currentOptPrice: lockedTrade.target1,
         exitCandleIndex: k,
         pnl: Number(((lockedTrade.target1 - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: 'Target 1 Achieved (+18%)',
+        result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.target1, 'TARGET_HIT'),
         accuracy: 90
       };
     } else if (isSlBreached && !isTargetReached) {
@@ -501,20 +511,21 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
         currentOptPrice: lockedTrade.sl,
         exitCandleIndex: k,
         pnl: Number(((lockedTrade.sl - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: 'SL Hit (-14%)',
+        result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.sl, 'SL_HIT'),
         accuracy: 50
       };
     } else if (isTargetReached && isSlBreached) {
       const won = closeOptPrice >= lockedTrade.target1;
       const finalExit = won ? lockedTrade.target1 : lockedTrade.sl;
+      const finalStatus = won ? 'TARGET_HIT' : 'SL_HIT';
       return {
         ...lockedTrade,
-        status: won ? 'TARGET_HIT' : 'SL_HIT',
+        status: finalStatus,
         exitPrice: finalExit,
         currentOptPrice: finalExit,
         exitCandleIndex: k,
         pnl: Number(((finalExit - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: won ? 'Target 1 Achieved (+18%)' : 'SL Hit (-14%)',
+        result: formatOutcomeResult(lockedTrade.entryPrice, finalExit, finalStatus),
         accuracy: won ? 90 : 50
       };
     }
@@ -523,10 +534,10 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
   // Still OPEN: check latest live spot price tick
   const spotNow = liveSpotPrice || currentDayCandles[currentDayCandles.length - 1].close;
   const liveSpotDelta = isCe ? (spotNow - lockedTrade.spotEntry) : (lockedTrade.spotEntry - spotNow);
-  const liveOptPrice = Number(Math.max(1, lockedTrade.entryPrice + liveSpotDelta * config.delta).toFixed(1));
+  const liveOptPrice = calcOptionPriceFromSpot(lockedTrade.entryPrice, liveSpotDelta, config.delta, 1);
   const livePnl = Number(((liveOptPrice - lockedTrade.entryPrice) * config.lotSize).toFixed(2));
 
-  if (liveOptPrice >= lockedTrade.target1) {
+  if (liveSpotDelta >= config.target1SpotPts) {
     return {
       ...lockedTrade,
       status: 'TARGET_HIT',
@@ -534,11 +545,11 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
       currentOptPrice: lockedTrade.target1,
       exitCandleIndex: currentDayCandles.length - 1,
       pnl: Number(((lockedTrade.target1 - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-      result: 'Target 1 Achieved (+18%)',
+      result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.target1, 'TARGET_HIT'),
       accuracy: 90
     };
   }
-  if (liveOptPrice <= lockedTrade.sl) {
+  if (liveSpotDelta <= -config.slSpotPts) {
     return {
       ...lockedTrade,
       status: 'SL_HIT',
@@ -546,7 +557,7 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
       currentOptPrice: lockedTrade.sl,
       exitCandleIndex: currentDayCandles.length - 1,
       pnl: Number(((lockedTrade.sl - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-      result: 'SL Hit (-14%)',
+      result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.sl, 'SL_HIT'),
       accuracy: 50
     };
   }

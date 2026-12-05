@@ -8,7 +8,8 @@ import {
   INSTRUMENTS,
   fetchLatestSession,
   updateLockedTradeStatus,
-  calculateDynamicOptionPremium
+  calculateDynamicOptionPremium,
+  calcOptionPriceFromSpot
 } from '../services/marketDataService';
 import {
   playSignalChime,
@@ -17,15 +18,16 @@ import {
 } from '../services/audioService';
 
 // Helper to safely read/write locked live signal per (instrument, date) so live signals NEVER flicker/disappear
-// Uses v4 key to ensure stale static/wrong-expiry pricing and premature SL states from earlier sessions are cleanly purged
+// Uses v5 key to ensure stale legacy outcomes from prior pricing formulas are cleanly purged
 function getLockedLiveSignal(instrumentKey, dateKey) {
   if (typeof window === 'undefined' || !dateKey) return null;
   try {
-    // Purge legacy v1/v2/v3 keys if present
+    // Purge legacy v1/v2/v3/v4 keys if present
     localStorage.removeItem(`nifty_pro_locked_sig_${instrumentKey}_${dateKey}`);
     localStorage.removeItem(`nifty_pro_locked_sig_v2_${instrumentKey}_${dateKey}`);
     localStorage.removeItem(`nifty_pro_locked_sig_v3_${instrumentKey}_${dateKey}`);
-    const raw = localStorage.getItem(`nifty_pro_locked_sig_v4_${instrumentKey}_${dateKey}`);
+    localStorage.removeItem(`nifty_pro_locked_sig_v4_${instrumentKey}_${dateKey}`);
+    const raw = localStorage.getItem(`nifty_pro_locked_sig_v5_${instrumentKey}_${dateKey}`);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -35,7 +37,7 @@ function getLockedLiveSignal(instrumentKey, dateKey) {
 function saveLockedLiveSignal(instrumentKey, dateKey, trade) {
   if (typeof window === 'undefined' || !dateKey || !trade) return;
   try {
-    localStorage.setItem(`nifty_pro_locked_sig_v4_${instrumentKey}_${dateKey}`, JSON.stringify(trade));
+    localStorage.setItem(`nifty_pro_locked_sig_v5_${instrumentKey}_${dateKey}`, JSON.stringify(trade));
   } catch {
     // ignore storage errors
   }
@@ -366,12 +368,20 @@ export function useTradingSimulation() {
     let fundToAdd = 0;
 
     positions.forEach(pos => {
+      // Never evaluate a NIFTY position against SENSEX spot price (or vice versa) when user switches tabs
+      if (pos.instrument && pos.instrument !== instrument) {
+        remainingPositions.push(pos);
+        return;
+      }
+
       const isCe = pos.type === 'BUY_CE';
       const spotDelta = isCe ? (currentPrice - pos.spotAtEntry) : (pos.spotAtEntry - currentPrice);
       const posDelta = pos.instrument === 'SENSEX' ? 0.50 : 0.52;
-      const liveOptPrice = Number(Math.max(1, pos.entryPrice + spotDelta * posDelta).toFixed(1));
+      const liveOptPrice = calcOptionPriceFromSpot(pos.entryPrice, spotDelta, posDelta, 1);
       const livePnl = Number(((liveOptPrice - pos.entryPrice) * pos.qty).toFixed(2));
       const livePnlPct = Number((((liveOptPrice - pos.entryPrice) / pos.entryPrice) * 100).toFixed(1));
+      const t1Pct = pos.entryPrice > 0 ? Math.abs(Math.round(((pos.target1 - pos.entryPrice) / pos.entryPrice) * 100)) : 18;
+      const slPct = pos.entryPrice > 0 ? Math.abs(Math.round(((pos.entryPrice - pos.sl) / pos.entryPrice) * 100)) : 14;
 
       // Auto Target 1 Exit
       if (liveOptPrice >= pos.target1) {
@@ -388,7 +398,7 @@ export function useTradingSimulation() {
           entryPrice: pos.entryPrice,
           exitPrice: pos.target1,
           pnl: Number(((pos.target1 - pos.entryPrice) * pos.qty).toFixed(2)),
-          reason: '🎯 Target 1 Auto-Booked (+18%)',
+          reason: `🎯 Target 1 Auto-Booked (+${t1Pct}%)`,
           status: 'PROFIT'
         });
       }
@@ -407,7 +417,7 @@ export function useTradingSimulation() {
           entryPrice: pos.entryPrice,
           exitPrice: pos.sl,
           pnl: Number(((pos.sl - pos.entryPrice) * pos.qty).toFixed(2)),
-          reason: '🛑 Stop Loss Auto-Cut (-14%)',
+          reason: `🛑 Stop Loss Auto-Cut (-${slPct}%)`,
           status: 'LOSS'
         });
       }
@@ -435,7 +445,7 @@ export function useTradingSimulation() {
         setPositions(remainingPositions);
       }
     }
-  }, [currentPrice, currentConfig.delta]);
+  }, [currentPrice, instrument, hasCandles, isLoading, currentConfig.delta]);
 
   const closePositionManually = (positionId) => {
     const pos = positions.find(p => p.id === positionId);

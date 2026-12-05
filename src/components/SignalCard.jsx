@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Target, Shield, Check, ArrowRight, Zap, Info, Plus, Minus, BarChart2 } from 'lucide-react';
+import { calcOptionPriceFromSpot } from '../services/marketDataService';
 
 export default function SignalCard({
   activeSignal,
@@ -48,10 +49,13 @@ export default function SignalCard({
       liveLtp = activeSignal.currentOptPrice;
     } else if (currentSpotPrice && spotEntry) {
       const spotDiff = isCe ? (currentSpotPrice - spotEntry) : (spotEntry - currentSpotPrice);
-      liveLtp = Number(Math.max(1, entryPrice + spotDiff * delta).toFixed(1));
+      liveLtp = calcOptionPriceFromSpot(entryPrice, spotDiff, delta, 1);
     }
   }
   const livePct = entryPrice > 0 ? Number((((liveLtp - entryPrice) / entryPrice) * 100).toFixed(1)) : 0;
+  const t1Pct = entryPrice > 0 ? Math.round(((target1Price - entryPrice) / entryPrice) * 100) : 18;
+  const t2Pct = entryPrice > 0 ? Math.round(((target2Price - entryPrice) / entryPrice) * 100) : 45;
+  const slPct = entryPrice > 0 ? Math.round(((entryPrice - slPrice) / entryPrice) * 100) : 14;
   const t1Pts = Math.round((target1Price - entryPrice) / delta);
   const t2Pts = Math.round((target2Price - entryPrice) / delta);
   const slPts = Math.round((entryPrice - slPrice) / delta);
@@ -212,7 +216,7 @@ export default function SignalCard({
             {/* 2. STOP LOSS */}
             <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200/80 flex flex-col justify-between h-[68px]">
               <span className="text-[9px] font-bold text-rose-700 uppercase tracking-wider block truncate leading-none">
-                STOP LOSS (-14%)
+                STOP LOSS (-{slPct}%)
               </span>
               <div className="text-xs sm:text-sm font-extrabold font-mono text-rose-700 leading-tight">
                 ₹{slPrice.toFixed(1)}
@@ -225,7 +229,7 @@ export default function SignalCard({
             {/* 3. TARGET 1 */}
             <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex flex-col justify-between h-[68px]">
               <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block truncate leading-none">
-                TARGET 1 (+18%)
+                TARGET 1 (+{t1Pct}%)
               </span>
               <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-700 leading-tight">
                 ₹{target1Price.toFixed(1)}
@@ -238,7 +242,7 @@ export default function SignalCard({
             {/* 4. TARGET 2 */}
             <div className="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex flex-col justify-between h-[68px]">
               <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider block truncate leading-none">
-                TARGET 2 (+45%)
+                TARGET 2 (+{t2Pct}%)
               </span>
               <div className="text-xs sm:text-sm font-extrabold font-mono text-emerald-700 leading-tight">
                 ₹{target2Price.toFixed(1)}
