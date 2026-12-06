@@ -22,7 +22,7 @@ import {
   isMstockActive,
   mstockLoginStep1,
   mstockVerifySession,
-  fetchMstockQuote,
+  diagnoseMstockOptionFeed,
   getTodayIST
 } from '../services/mstockService';
 
@@ -118,22 +118,23 @@ export default function BrokerSettingsModal({ isOpen, onClose }) {
         });
         return;
       }
-      const quote = await fetchMstockQuote('NIFTY');
-      if (quote && quote.ltp) {
+      const diag = await diagnoseMstockOptionFeed('NIFTY 25600 PE', '2026-12-04');
+      if (diag.ok && diag.candlesCount > 0) {
+        window.dispatchEvent(new Event('mstock-config-updated'));
         setStatusBanner({
           success: true,
-          message: `Live Exchange Connected! NIFTY 50 Spot LTP: ₹${quote.ltp.toLocaleString('en-IN')} (${quote.source})`
+          message: `m.Stock Real Feed Ready! NIFTY Spot: ${diag.spotLtp || '--'} • Master: ${diag.masterCount} contracts • ${diag.contract.tradingSymbol}: ${diag.candlesCount} candles (Close ₹${diag.lastCandle?.close}, Live LTP ₹${diag.optLtp || '--'})`
         });
       } else {
         setStatusBanner({
           success: false,
-          message: 'Session active, but quote returned empty (market may be closed or token expired).'
+          message: `Diagnostic (${diag.step}): Spot=${diag.spotLtp || '--'}, Master=${diag.masterCount ?? 0}, Contract=${diag.contract?.tradingSymbol || 'none'} (${diag.contract?.token || ''}), Candles=${diag.candlesCount ?? 0}. ${diag.lastHistError || diag.message || ''}`
         });
       }
     } catch (err) {
       setStatusBanner({
         success: false,
-        message: err.message || 'Quote test failed.'
+        message: err.message || 'Diagnostic test failed.'
       });
     } finally {
       setIsTesting(false);

@@ -2,7 +2,7 @@
 // Powers zero-lag live market quotes, real NSE/BSE Option historical candles, and real-time option LTP
 
 const STORAGE_KEY = 'nifty_pro_mstock_config';
-const MASTER_CACHE_PREFIX = 'nifty_pro_mstock_opt_master_';
+const MASTER_CACHE_PREFIX = 'nifty_pro_mstock_opt_master_v2_';
 const PROXY_BASE = '/mstock-api';
 
 export function getTodayIST() {
@@ -137,7 +137,9 @@ function getAuthHeaders(config = getMstockConfig()) {
 }
 
 function handlePotentialAuthExpiry(statusCode, json) {
-  if (statusCode === 401 || statusCode === 403 || json?.error_type === 'TokenException') {
+  const msg = String(json?.message || '');
+  const isTokenErr = json?.error_type === 'TokenException' || /token.*(expired|invalid)|jwt.*expired/i.test(msg);
+  if (statusCode === 401 || isTokenErr) {
     saveMstockConfig({
       accessToken: '',
       status: 'SESSION_EXPIRED'
@@ -353,6 +355,16 @@ function parseMstockTimestampSec(tsStr) {
   return isNaN(ms) ? null : Math.floor(ms / 1000);
 }
 
+let winningHistCombo = null;
+let lastHistError = '';
+
+function toDmyDate(isoDateTimeStr, includeTime = false) {
+  const m = String(isoDateTimeStr || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}:\d{2}))?/);
+  if (!m) return isoDateTimeStr;
+  const dmy = `${m[3]}-${m[2]}-${m[1]}`;
+  return (includeTime && m[4]) ? `${dmy} ${m[4]}` : dmy;
+}
+
 /**
  * Fetch real 5-minute OHLCV candles for an Index Spot or Option Token from m.Stock Type B
  */
@@ -360,35 +372,59 @@ export async function fetchMstockHistoricalCandles(exchange, symboltoken, fromDa
   if (!isMstockActive() || !exchange || !symboltoken) return [];
   const config = getMstockConfig();
 
-  const tryFetch = async (intervalName) => {
+  const tryFetch = async ({ targetMethod, interval, useDmy, includeTime }) => {
+    const fDate = useDmy ? toDmyDate(fromDateStr, includeTime) : (includeTime ? fromDateStr : fromDateStr.slice(0, 10));
+    const tDate = useDmy ? toDmyDate(toDateStr, includeTime) : (includeTime ? toDateStr : toDateStr.slice(0, 10));
+
+    const headers = getAuthHeaders(config);
+    if (targetMethod === 'GET') {
+      headers['X-Target-Method'] = 'GET';
+    }
+
     const response = await fetch(`${PROXY_BASE}/openapi/typeb/instruments/historical`, {
       method: 'POST',
-      headers: getAuthHeaders(config),
+      headers,
       body: JSON.stringify({
         exchange,
         symboltoken: String(symboltoken),
-        interval: intervalName,
-        fromdate: fromDateStr,
-        todate: toDateStr
+        interval,
+        fromdate: fDate,
+        todate: tDate
       })
     });
     const json = await response.json().catch(() => null);
-    if (!response.ok) {
-      handlePotentialAuthExpiry(response.status, json);
-      return null;
+    if (!response.ok || !isApiSuccess(json) || !Array.isArray(json?.data?.candles)) {
+      lastHistError = json?.message || `HTTP ${response.status} (${targetMethod} ${interval})`;
+      return { ok: false, status: response.status, json, candles: null };
     }
-    if (!isApiSuccess(json) || !Array.isArray(json?.data?.candles)) {
-      return null;
-    }
-    return json.data.candles;
+    return { ok: true, status: response.status, json, candles: json.data.candles };
   };
 
   try {
-    // Try official Type B interval names ('FIVE_MINUTE' then '5minute')
-    let rawCandles = await tryFetch('FIVE_MINUTE');
-    if (!rawCandles || rawCandles.length === 0) {
-      rawCandles = await tryFetch('5minute');
+    const combos = winningHistCombo ? [winningHistCombo] : [
+      { targetMethod: 'POST', interval: 'FIVE_MINUTE', useDmy: false, includeTime: true },
+      { targetMethod: 'GET', interval: 'FIVE_MINUTE', useDmy: false, includeTime: true },
+      { targetMethod: 'POST', interval: '5minute', useDmy: false, includeTime: true },
+      { targetMethod: 'GET', interval: '5minute', useDmy: false, includeTime: true },
+      { targetMethod: 'POST', interval: 'FIVE_MINUTE', useDmy: true, includeTime: false },
+      { targetMethod: 'GET', interval: 'FIVE_MINUTE', useDmy: true, includeTime: false }
+    ];
+
+    let rawCandles = null;
+    for (const combo of combos) {
+      const res = await tryFetch(combo);
+      if (res.ok && res.candles && res.candles.length > 0) {
+        winningHistCombo = combo;
+        rawCandles = res.candles;
+        lastHistError = '';
+        break;
+      }
+      if (res.candles && res.candles.length === 0) {
+        // Valid response, just empty for that range
+        rawCandles = [];
+      }
     }
+
     if (!rawCandles || rawCandles.length === 0) return [];
 
     const bucketMap = new Map();
@@ -408,7 +444,8 @@ export async function fetchMstockHistoricalCandles(exchange, symboltoken, fromDa
     }
 
     return Array.from(bucketMap.values()).sort((a, b) => a.time - b.time);
-  } catch {
+  } catch (err) {
+    lastHistError = err?.message || 'Network error';
     return [];
   }
 }
@@ -449,14 +486,20 @@ function extractOptionEntry(symbol, name, rawExch, rawToken, rawExpiry, rawStrik
   const sym = String(symbol || '').toUpperCase().trim();
   const nm = String(name || '').toUpperCase().trim();
 
-  // Strictly match NIFTY (not BANKNIFTY/FINNIFTY/NIFTYNXT50/MIDCPNIFTY) & SENSEX (not SENSEX50)
-  const isNifty = nm === 'NIFTY' || (/^NIFTY\d/.test(sym) && !sym.startsWith('NIFTYNXT'));
-  const isSensex = nm === 'SENSEX' || nm === 'BSX' || (/^(SENSEX|BSX)\d/.test(sym) && !sym.startsWith('SENSEX50'));
+  // Handle BOTH mStock field order (symbol="NIFTY", name="NIFTY25DEC19500CE")
+  // AND standard CSV order (tradingsymbol="NIFTY25DEC19500CE", name="NIFTY")
+  const isNifty = nm === 'NIFTY' || sym === 'NIFTY' ||
+    (/^NIFTY\d/.test(nm) && !nm.startsWith('NIFTYNXT')) ||
+    (/^NIFTY\d/.test(sym) && !sym.startsWith('NIFTYNXT'));
+  const isSensex = nm === 'SENSEX' || sym === 'SENSEX' || nm === 'BSX' || sym === 'BSX' ||
+    (/^(SENSEX|BSX)\d/.test(nm) && !nm.startsWith('SENSEX50')) ||
+    (/^(SENSEX|BSX)\d/.test(sym) && !sym.startsWith('SENSEX50'));
   if (!isNifty && !isSensex) return null;
 
+  const contractSym = (nm.endsWith('CE') || nm.endsWith('PE')) ? nm : sym;
   let optType = '';
-  if (sym.endsWith('CE')) optType = 'CE';
-  else if (sym.endsWith('PE')) optType = 'PE';
+  if (contractSym.endsWith('CE')) optType = 'CE';
+  else if (contractSym.endsWith('PE')) optType = 'PE';
   else if (String(rawInstType).toUpperCase().includes('CE')) optType = 'CE';
   else if (String(rawInstType).toUpperCase().includes('PE')) optType = 'PE';
   if (!optType) return null;
@@ -470,7 +513,7 @@ function extractOptionEntry(symbol, name, rawExch, rawToken, rawExpiry, rawStrik
     u: isNifty ? 'NIFTY' : 'SENSEX',
     e: exch,
     t: token,
-    s: sym,
+    s: contractSym,
     x: expiryISO,
     k: strike,
     o: optType
@@ -488,7 +531,7 @@ export async function getMstockOptionMaster() {
   if (!isMstockActive()) return [];
   const todayIST = getTodayIST();
 
-  if (memoryOptionMaster && memoryOptionMasterDate === todayIST) {
+  if (memoryOptionMaster && memoryOptionMaster.length > 0 && memoryOptionMasterDate === todayIST) {
     return memoryOptionMaster;
   }
 
@@ -497,9 +540,12 @@ export async function getMstockOptionMaster() {
     try {
       const cached = localStorage.getItem(`${MASTER_CACHE_PREFIX}${todayIST}`);
       if (cached) {
-        memoryOptionMaster = JSON.parse(cached);
-        memoryOptionMasterDate = todayIST;
-        return memoryOptionMaster;
+        const parsedCache = JSON.parse(cached);
+        if (Array.isArray(parsedCache) && parsedCache.length > 0) {
+          memoryOptionMaster = parsedCache;
+          memoryOptionMasterDate = todayIST;
+          return memoryOptionMaster;
+        }
       }
     } catch {
       // ignore cache parse errors
@@ -528,6 +574,11 @@ export async function getMstockOptionMaster() {
         const json = JSON.parse(text);
         const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : []);
         for (const r of rows) {
+          // Handle server-filtered compact shape { u, e, t, s, x, k, o } directly
+          if (r && r.u && r.e && r.t && r.k && r.o && r.x) {
+            parsed.push(r);
+            continue;
+          }
           const item = extractOptionEntry(
             r.tradingsymbol || r.symbol,
             r.name,
@@ -578,13 +629,15 @@ export async function getMstockOptionMaster() {
         }
       }
 
-      memoryOptionMaster = parsed;
-      memoryOptionMasterDate = todayIST;
+      if (parsed.length > 0) {
+        memoryOptionMaster = parsed;
+        memoryOptionMasterDate = todayIST;
+      }
 
       if (typeof window !== 'undefined' && parsed.length > 0) {
         try {
           Object.keys(localStorage).forEach((k) => {
-            if (k.startsWith(MASTER_CACHE_PREFIX)) localStorage.removeItem(k);
+            if (k.startsWith('nifty_pro_mstock_opt_master_')) localStorage.removeItem(k);
           });
           localStorage.setItem(`${MASTER_CACHE_PREFIX}${todayIST}`, JSON.stringify(parsed));
         } catch {
@@ -704,5 +757,47 @@ export async function fetchRealOptionSessionData(strikeName, sessionDateISO = ge
     contract,
     candles: mergedCandles,
     liveQuote
+  };
+}
+
+/**
+ * Full diagnostic check for m.Stock Spot Quote, Option Scrip Master, Contract Lookup, and Historical Option Candles
+ */
+export async function diagnoseMstockOptionFeed(strikeName = 'NIFTY 25600 PE', sessionDateISO = '2026-12-04') {
+  if (!isMstockActive()) {
+    return { ok: false, step: 'AUTH', message: 'Not logged in for today.' };
+  }
+  const spotQuote = await fetchMstockQuote('NIFTY');
+  const master = await getMstockOptionMaster();
+  const contract = await findMstockOptionContract(strikeName, sessionDateISO);
+  if (!contract) {
+    return {
+      ok: false,
+      step: 'CONTRACT_LOOKUP',
+      spotLtp: spotQuote?.ltp || null,
+      masterCount: master?.length || 0,
+      message: master?.length > 0
+        ? `Loaded ${master.length} option contracts, but could not match ${strikeName} for expiry >= ${sessionDateISO}.`
+        : 'OpenAPIScripMaster returned 0 NIFTY/SENSEX option contracts.'
+    };
+  }
+  const candles = await fetchMstockHistoricalCandles(
+    contract.exchange,
+    contract.token,
+    `${sessionDateISO} 09:15`,
+    `${sessionDateISO} 15:30`
+  );
+  const optQuote = await fetchMstockTokenQuote(contract.exchange, contract.token);
+  return {
+    ok: candles.length > 0 || Boolean(optQuote?.ltp),
+    step: candles.length > 0 ? 'READY' : 'HISTORICAL_EMPTY',
+    spotLtp: spotQuote?.ltp || null,
+    masterCount: master?.length || 0,
+    contract,
+    candlesCount: candles.length,
+    firstCandle: candles[0] || null,
+    lastCandle: candles[candles.length - 1] || null,
+    optLtp: optQuote?.ltp || null,
+    lastHistError
   };
 }
