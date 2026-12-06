@@ -4,7 +4,9 @@ import TradingChart from './components/TradingChart';
 import SignalCard from './components/SignalCard';
 import PaperTradeManager from './components/PaperTradeManager';
 import BacktestModal from './components/BacktestModal';
+import BrokerSettingsModal from './components/BrokerSettingsModal';
 import { useTradingSimulation } from './hooks/useTradingSimulation';
+import { isMstockActive, fetchRealOptionSessionData } from './services/mstockService';
 import {
   RotateCcw,
   Calendar,
@@ -36,12 +38,17 @@ export default function App() {
     isPreviousSessionShowing,
     isLiveSession,
     sessionDisplayDate,
+    isMstockConnected,
+    realOptionCandles,
+    realOptionContract,
     isLoading,
     error: apiError
   } = useTradingSimulation();
 
   const [isBacktestModalOpen, setIsBacktestModalOpen] = useState(false);
+  const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
   const [replayedDay, setReplayedDay] = useState(null);
+  const [replayedOptionData, setReplayedOptionData] = useState({ candles: [], contract: null });
   const [mobileTab, setMobileTab] = useState('all'); // 'all', 'chart', 'signal'
   const [chartMode, setChartMode] = useState('SPOT'); // 'SPOT' | 'OPTION'
 
@@ -84,10 +91,21 @@ export default function App() {
 
   const handleLoadDayToChart = (candles, trade) => {
     setReplayedDay({ candles, trade });
+    setReplayedOptionData({ candles: [], contract: null });
+    if (isMstockActive() && trade?.strike && trade?.rawDate) {
+      fetchRealOptionSessionData(trade.strike, trade.rawDate, false)
+        .then((optData) => {
+          if (optData?.candles?.length > 0) {
+            setReplayedOptionData({ candles: optData.candles, contract: optData.contract || null });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const handleResetToLive = () => {
     setReplayedDay(null);
+    setReplayedOptionData({ candles: [], contract: null });
   };
 
   return (
@@ -101,6 +119,8 @@ export default function App() {
         priceChange={priceChange}
         priceChangePercent={priceChangePercent}
         onOpenBacktest={() => setIsBacktestModalOpen(true)}
+        onOpenBrokerSettings={() => setIsBrokerModalOpen(true)}
+        isMstockConnected={isMstockConnected}
         isMarketOpen={isMarketOpen}
         isFeedDelayed={isFeedDelayed && !isReplaying}
       />
@@ -179,6 +199,8 @@ export default function App() {
               onOpenBacktest={() => setIsBacktestModalOpen(true)}
               chartMode={chartMode}
               onToggleChartMode={setChartMode}
+              realOptionCandles={isReplaying ? replayedOptionData.candles : realOptionCandles}
+              realOptionContract={isReplaying ? replayedOptionData.contract : realOptionContract}
             />
           </div>
 
@@ -262,6 +284,12 @@ export default function App() {
         onClose={() => setIsBacktestModalOpen(false)}
         onLoadDayToChart={handleLoadDayToChart}
         currentInstrument={instrument}
+      />
+
+      {/* m.Stock Direct Type B Broker Login & Settings Modal */}
+      <BrokerSettingsModal
+        isOpen={isBrokerModalOpen}
+        onClose={() => setIsBrokerModalOpen(false)}
       />
 
     </div>

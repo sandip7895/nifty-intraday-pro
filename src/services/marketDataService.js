@@ -4,6 +4,11 @@ import {
   calculateADXSeries,
   calculateRSISeries
 } from '../data/tradingLogic.js';
+import {
+  isMstockActive,
+  fetchMstockQuote,
+  fetchMstockSpotCandles
+} from './mstockService.js';
 
 // Official Exchange Specifications for Dual Index Support
 export const INSTRUMENTS = {
@@ -600,11 +605,11 @@ export async function fetchLatestSession(instrumentKey = 'NIFTY') {
   });
 
   const sortedDates = Object.keys(daysMap).sort();
-  const latestDate = sortedDates[sortedDates.length - 1];
-  const prevDate = sortedDates.length >= 2 ? sortedDates[sortedDates.length - 2] : latestDate;
+  let latestDate = sortedDates[sortedDates.length - 1];
+  let prevDate = sortedDates.length >= 2 ? sortedDates[sortedDates.length - 2] : latestDate;
 
-  const currentSessionCandles = daysMap[latestDate];
-  const prevSessionCandles = daysMap[prevDate];
+  let currentSessionCandles = daysMap[latestDate];
+  let prevSessionCandles = daysMap[prevDate];
 
   // Detect whether this session is actively LIVE right now in IST (09:15 AM - 03:30 PM on weekdays)
   const now = new Date();
@@ -613,19 +618,48 @@ export async function fetchLatestSession(instrumentKey = 'NIFTY') {
   const todayIST = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const istTotalMins = istDateObj.getHours() * 60 + istDateObj.getMinutes();
   const isMarketHours = isWeekday && istTotalMins >= (9 * 60 + 15) && istTotalMins < (15 * 60 + 30);
+
+  let feedSource = 'Yahoo Exchange';
+  let mstockLivePrice = null;
+
+  // m.Stock Type B Direct Override: Zero-lag Exchange Quote & 5-Min Spot Candles when logged in
+  if (isMstockActive()) {
+    const [mQuote, mSpotCandles] = await Promise.all([
+      fetchMstockQuote(instrumentKey),
+      isMarketHours
+        ? fetchMstockSpotCandles(instrumentKey, todayIST)
+        : Promise.resolve([])
+    ]);
+
+    if (mQuote?.ltp) {
+      mstockLivePrice = mQuote.ltp;
+      feedSource = 'm.Stock Direct';
+    }
+
+    if (mSpotCandles && mSpotCandles.length > 0) {
+      if (latestDate !== todayIST) {
+        prevDate = latestDate;
+        prevSessionCandles = daysMap[prevDate] || prevSessionCandles;
+        latestDate = todayIST;
+      }
+      currentSessionCandles = mSpotCandles;
+      feedSource = 'm.Stock Direct';
+    }
+  }
+
   const isLiveSession = (latestDate === todayIST) && isMarketHours;
   const regularMarketTime = result?.meta?.regularMarketTime;
   const feedLagMinutes = regularMarketTime ? Math.max(0, Math.round((Date.now() / 1000 - regularMarketTime) / 60)) : 0;
   const isPreviousSessionShowing = isMarketHours && (latestDate !== todayIST);
-  const isFeedDelayed = isMarketHours && (latestDate !== todayIST || feedLagMinutes >= 5);
+  const isFeedDelayed = (feedSource !== 'm.Stock Direct') && isMarketHours && (latestDate !== todayIST || feedLagMinutes >= 5);
   const sessionDisplayDate = new Date(latestDate + 'T09:15:00+05:30').toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric'
   });
 
-  // Sync live regularMarketPrice tick onto the latest candle during live market hours
-  const liveMarketPrice = result?.meta?.regularMarketPrice;
+  // Sync live market tick (preferring zero-lag m.Stock LTP if connected) onto the latest candle
+  const liveMarketPrice = mstockLivePrice || result?.meta?.regularMarketPrice;
   if (isLiveSession && liveMarketPrice && currentSessionCandles.length > 0) {
     const lastIdx = currentSessionCandles.length - 1;
     const lc = currentSessionCandles[lastIdx];
@@ -661,6 +695,7 @@ export async function fetchLatestSession(instrumentKey = 'NIFTY') {
     isLiveSession,
     isFeedDelayed,
     isPreviousSessionShowing,
+    feedSource,
     regularMarketPrice: liveMarketPrice || currentSessionCandles[currentSessionCandles.length - 1].close,
     instrument: config.id,
     lotSize: config.lotSize

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import {
   BarChart2,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Plug
 } from 'lucide-react';
 
 export default function Navbar({
@@ -12,6 +13,8 @@ export default function Navbar({
   priceChange,
   priceChangePercent,
   onOpenBacktest,
+  onOpenBrokerSettings,
+  isMstockConnected = false,
   isMarketOpen,
   isFeedDelayed = false
 }) {
@@ -139,14 +142,34 @@ export default function Navbar({
                   ? 'bg-emerald-500 animate-pulse'
                   : 'bg-slate-400'
             }`}></span>
-            <span className={`text-[10px] uppercase font-bold ${isFeedDelayed ? 'text-amber-700' : 'text-slate-600'}`}>
-              {isFeedDelayed
-                ? `${selectedInstrument === 'SENSEX' ? 'BSE' : 'NSE'} 15m Delayed`
-                : isMarketOpen
-                  ? (selectedInstrument === 'SENSEX' ? 'BSE Live (3s)' : 'NSE Live (3s)')
-                  : 'Closed'}
+            <span className={`text-[10px] uppercase font-bold ${isMstockConnected ? 'text-emerald-700' : isFeedDelayed ? 'text-amber-700' : 'text-slate-600'}`}>
+              {isMstockConnected
+                ? 'm.Stock Live'
+                : isFeedDelayed
+                  ? `${selectedInstrument === 'SENSEX' ? 'BSE' : 'NSE'} 15m Delayed`
+                  : isMarketOpen
+                    ? (selectedInstrument === 'SENSEX' ? 'BSE Live (3s)' : 'NSE Live (3s)')
+                    : 'Closed'}
             </span>
           </div>
+
+          {/* Broker Connect Button (Compact single-line pill) */}
+          {onOpenBrokerSettings && (
+            <button
+              type="button"
+              onClick={onOpenBrokerSettings}
+              title={isMstockConnected ? 'm.Stock Live Feed Connected' : 'Connect m.Stock Broker API'}
+              className={`flex items-center gap-1 px-1.5 sm:px-2.5 h-[26px] sm:h-[32px] rounded-lg border text-[11px] font-bold transition cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${
+                isMstockConnected
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600'
+              }`}
+            >
+              <Plug className={`w-3.5 h-3.5 shrink-0 ${isMstockConnected ? 'text-emerald-600' : 'text-slate-500'}`} />
+              <span className="hidden sm:inline">{isMstockConnected ? 'm.Stock' : 'Broker'}</span>
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isMstockConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`}></span>
+            </button>
+          )}
 
           {/* Backtest Button - Visible on Tablet & Desktop (Mobile has bottom tab) */}
           <button

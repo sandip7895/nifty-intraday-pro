@@ -129,7 +129,9 @@ export default function TradingChart({
   activeSignal,
   onOpenBacktest,
   chartMode: externalChartMode,
-  onToggleChartMode
+  onToggleChartMode,
+  realOptionCandles = [],
+  realOptionContract = null
 }) {
   const [internalChartMode, setInternalChartMode] = useState('SPOT');
   const chartMode = externalChartMode !== undefined ? externalChartMode : internalChartMode;
@@ -159,6 +161,7 @@ export default function TradingChart({
   const t1Pct = baseEntryPrice > 0 ? Math.round(((target1Price - baseEntryPrice) / baseEntryPrice) * 100) : 18;
   const t2Pct = baseEntryPrice > 0 ? Math.round(((target2Price - baseEntryPrice) / baseEntryPrice) * 100) : 45;
   const slPct = baseEntryPrice > 0 ? Math.round(((baseEntryPrice - slPrice) / baseEntryPrice) * 100) : 14;
+  const usingRealOptionFeed = chartMode === 'OPTION' && Array.isArray(realOptionCandles) && realOptionCandles.length > 0;
 
   // =========================================================================
   // 1. CHART INSTANCE FACTORY (Created safely, auto-recovered if missing)
@@ -356,7 +359,16 @@ export default function TradingChart({
 
     let formattedCandles = [];
 
-    if (chartMode === 'OPTION') {
+    if (usingRealOptionFeed) {
+      formattedCandles = realOptionCandles.map(c => ({
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume || 1000
+      }));
+    } else if (chartMode === 'OPTION') {
       formattedCandles = candles.map(c => {
         const openDelta = isCe ? (c.open - spotEntry) : (spotEntry - c.open);
         const highDelta = isCe ? (c.high - spotEntry) : (spotEntry - c.low);
@@ -372,7 +384,8 @@ export default function TradingChart({
           open: o,
           high: Math.max(h, o, cl),
           low: Math.min(l, o, cl),
-          close: cl
+          close: cl,
+          volume: c.volume || 1000
         };
       });
     } else {
@@ -381,7 +394,8 @@ export default function TradingChart({
         open: c.open,
         high: c.high,
         low: c.low,
-        close: c.close
+        close: c.close,
+        volume: c.volume || 1000
       }));
     }
 
@@ -395,7 +409,7 @@ export default function TradingChart({
         let cumulativeVol = 0;
         const vwapData = formattedCandles.map((c, idx) => {
           const tp = (c.high + c.low + c.close) / 3;
-          const vol = candles[idx]?.volume || 1000;
+          const vol = c.volume || candles[idx]?.volume || 1000;
           cumulativeTPV += tp * vol;
           cumulativeVol += vol;
           return {
@@ -494,10 +508,15 @@ export default function TradingChart({
         console.warn('Failed to create price lines:', e);
       }
 
-      // Determine exact Entry candle index
+      // Determine exact Entry candle index (align by timestamp if real exchange option candles are active)
       let entryIdx = -1;
-      if (typeof activeSignal.entryCandleIndex === 'number' && activeSignal.entryCandleIndex >= 0 && activeSignal.entryCandleIndex < formattedCandles.length) {
-        entryIdx = activeSignal.entryCandleIndex;
+      if (typeof activeSignal.entryCandleIndex === 'number' && activeSignal.entryCandleIndex >= 0) {
+        if (usingRealOptionFeed && candles[activeSignal.entryCandleIndex]) {
+          const targetTs = candles[activeSignal.entryCandleIndex].time;
+          entryIdx = formattedCandles.findIndex(c => c.time >= targetTs);
+        } else if (activeSignal.entryCandleIndex < formattedCandles.length) {
+          entryIdx = activeSignal.entryCandleIndex;
+        }
       } else if (activeSignal.timestamp && activeSignal.timestamp !== '--') {
         const match = activeSignal.timestamp.match(/(\d+):(\d+)\s*(am|pm)?/i);
         if (match) {
@@ -549,8 +568,13 @@ export default function TradingChart({
       // Determine exact Exit candle index (ONLY when trade is genuinely finalized as TARGET_HIT or SL_HIT)
       const isFinalizedOutcome = activeSignal.status === 'TARGET_HIT' || activeSignal.status === 'SL_HIT';
       let exitIdx = -1;
-      if (isFinalizedOutcome && typeof activeSignal.exitCandleIndex === 'number' && activeSignal.exitCandleIndex >= 0 && activeSignal.exitCandleIndex < formattedCandles.length) {
-        exitIdx = activeSignal.exitCandleIndex;
+      if (isFinalizedOutcome && typeof activeSignal.exitCandleIndex === 'number' && activeSignal.exitCandleIndex >= 0) {
+        if (usingRealOptionFeed && candles[activeSignal.exitCandleIndex]) {
+          const targetTs = candles[activeSignal.exitCandleIndex].time;
+          exitIdx = formattedCandles.findIndex(c => c.time >= targetTs);
+        } else if (activeSignal.exitCandleIndex < formattedCandles.length) {
+          exitIdx = activeSignal.exitCandleIndex;
+        }
       }
 
       if (isFinalizedOutcome && exitIdx >= 0 && exitIdx >= entryIdx && formattedCandles[exitIdx]) {
@@ -622,7 +646,9 @@ export default function TradingChart({
     activeSignal?.result,
     activeSignal?.pnl,
     activeSignal?.exitPrice,
-    activeSignal?.timestamp
+    activeSignal?.timestamp,
+    realOptionCandles,
+    realOptionContract?.token
   ]);
 
   return (
@@ -697,7 +723,9 @@ export default function TradingChart({
           <div className="flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-900 bg-white border border-emerald-300 px-2 py-0.5 rounded shadow-2xs">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              {dynamicStrikeName} Option Chart
+              {usingRealOptionFeed
+                ? `${realOptionContract?.tradingSymbol || dynamicStrikeName} • m.Stock Real Feed`
+                : `${dynamicStrikeName} Option Chart`}
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[11px] text-slate-600">

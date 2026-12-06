@@ -12,6 +12,10 @@ import {
   calcOptionPriceFromSpot
 } from '../services/marketDataService';
 import {
+  isMstockActive,
+  fetchRealOptionSessionData
+} from '../services/mstockService';
+import {
   playSignalChime,
   playTargetChime,
   playSlChime
@@ -72,6 +76,11 @@ export function useTradingSimulation() {
   const [isPreviousSessionShowing, setIsPreviousSessionShowing] = useState(false);
   const [isLiveSession, setIsLiveSession] = useState(false);
   const [sessionDisplayDate, setSessionDisplayDate] = useState('');
+  const [feedSource, setFeedSource] = useState('Yahoo Exchange');
+  const [isMstockConnected, setIsMstockConnected] = useState(isMstockActive);
+  const [realOptionCandles, setRealOptionCandles] = useState([]);
+  const [realOptionContract, setRealOptionContract] = useState(null);
+  const [realOptionLtp, setRealOptionLtp] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -158,6 +167,7 @@ export function useTradingSimulation() {
         setIsPreviousSessionShowing(Boolean(data.isPreviousSessionShowing));
         setIsLiveSession(Boolean(data.isLiveSession));
         setSessionDisplayDate(data.sessionDisplayDate || '');
+        setFeedSource(data.feedSource || 'Yahoo Exchange');
 
         let finalTrade = data.confirmedTrade;
 
@@ -191,6 +201,33 @@ export function useTradingSimulation() {
           }
         }
 
+        // If m.Stock Direct session is active & we have a trade strike, fetch real NSE/BSE Option candles + LTP
+        if (isMstockActive() && finalTrade?.strike) {
+          try {
+            const optData = await fetchRealOptionSessionData(finalTrade.strike, data.latestDate, true);
+            if (activeInstrumentRef.current !== targetInstrument) return;
+            if (optData) {
+              setRealOptionCandles(optData.candles || []);
+              setRealOptionContract(optData.contract || null);
+              const optLtp = optData.liveQuote?.ltp ?? null;
+              setRealOptionLtp(optLtp);
+              if (optLtp != null && finalTrade.status === 'OPEN') {
+                finalTrade = { ...finalTrade, currentOptPrice: optLtp };
+              }
+            } else {
+              setRealOptionCandles([]);
+              setRealOptionContract(null);
+              setRealOptionLtp(null);
+            }
+          } catch {
+            // fallback gracefully to Spot-derived option model
+          }
+        } else {
+          setRealOptionCandles([]);
+          setRealOptionContract(null);
+          setRealOptionLtp(null);
+        }
+
         setConfirmedTrade(finalTrade);
       }
     } catch (err) {
@@ -210,21 +247,35 @@ export function useTradingSimulation() {
     setInstrument(newInstrument);
     setCandles([]);
     setConfirmedTrade(null);
+    setRealOptionCandles([]);
+    setRealOptionContract(null);
+    setRealOptionLtp(null);
   }, [instrument]);
 
-  // Fetch on mount or when instrument changes + ultra-fast 3s live market polling
+  // Fetch on mount or when instrument changes + ultra-fast 3s live market polling + m.Stock auth sync
   useEffect(() => {
     activeInstrumentRef.current = instrument;
     isFetchingRef.current = false;
     loadRealMarketData(instrument, false, true); // Force immediate fetch!
 
+    const handleBrokerUpdate = () => {
+      setIsMstockConnected(isMstockActive());
+      isFetchingRef.current = false;
+      loadRealMarketData(activeInstrumentRef.current, false, true);
+    };
+    window.addEventListener('mstock-config-updated', handleBrokerUpdate);
+
     const interval = setInterval(() => {
       const open = checkIsMarketOpen();
       setIsMarketOpen(open);
+      setIsMstockConnected(isMstockActive());
       loadRealMarketData(instrument, true, false);
     }, 3000); // 3s ultra-fast live polling
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('mstock-config-updated', handleBrokerUpdate);
+    };
   }, [instrument, loadRealMarketData]);
 
   // Derived metrics from 100% real candles
@@ -377,7 +428,10 @@ export function useTradingSimulation() {
       const isCe = pos.type === 'BUY_CE';
       const spotDelta = isCe ? (currentPrice - pos.spotAtEntry) : (pos.spotAtEntry - currentPrice);
       const posDelta = pos.instrument === 'SENSEX' ? 0.50 : 0.52;
-      const liveOptPrice = calcOptionPriceFromSpot(pos.entryPrice, spotDelta, posDelta, 1);
+      const useRealOptQuote = isMstockConnected && realOptionLtp != null && confirmedTrade?.strike === pos.strike;
+      const liveOptPrice = useRealOptQuote
+        ? Number(realOptionLtp.toFixed(1))
+        : calcOptionPriceFromSpot(pos.entryPrice, spotDelta, posDelta, 1);
       const livePnl = Number(((liveOptPrice - pos.entryPrice) * pos.qty).toFixed(2));
       const livePnlPct = Number((((liveOptPrice - pos.entryPrice) / pos.entryPrice) * 100).toFixed(1));
       const t1Pct = pos.entryPrice > 0 ? Math.abs(Math.round(((pos.target1 - pos.entryPrice) / pos.entryPrice) * 100)) : 18;
@@ -445,7 +499,7 @@ export function useTradingSimulation() {
         setPositions(remainingPositions);
       }
     }
-  }, [currentPrice, instrument, hasCandles, isLoading, currentConfig.delta]);
+  }, [currentPrice, realOptionLtp, isMstockConnected, confirmedTrade?.strike, instrument, hasCandles, isLoading, currentConfig.delta]);
 
   const closePositionManually = (positionId) => {
     const pos = positions.find(p => p.id === positionId);
@@ -517,6 +571,11 @@ export function useTradingSimulation() {
     isPreviousSessionShowing,
     isLiveSession,
     sessionDisplayDate,
+    feedSource,
+    isMstockConnected,
+    realOptionCandles,
+    realOptionContract,
+    realOptionLtp,
     isLoading,
     error,
     refreshData: () => loadRealMarketData(instrument, false, true)

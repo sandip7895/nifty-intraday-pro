@@ -7,6 +7,10 @@
       "destination": "/api/yahoo?path=$1"
     },
     {
+      "source": "/mstock-api/(.*)",
+      "destination": "/api/mstock?path=$1"
+    },
+    {
       "source": "/((?!api/.*).*)",
       "destination": "/index.html"
     }
