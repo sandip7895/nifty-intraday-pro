@@ -21,6 +21,26 @@ export default function Navbar({
   const isUp = priceChange >= 0;
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const statusDotClass = isFeedDelayed
+    ? 'bg-amber-500 animate-pulse'
+    : isMarketOpen
+      ? 'bg-emerald-500 animate-pulse'
+      : 'bg-slate-400';
+
+  const statusLabel = isMstockConnected
+    ? 'm.Stock Live'
+    : isFeedDelayed
+      ? `${selectedInstrument === 'SENSEX' ? 'BSE' : 'NSE'} 15m Delayed`
+      : isMarketOpen
+        ? (selectedInstrument === 'SENSEX' ? 'BSE Live (3s)' : 'NSE Live (3s)')
+        : 'Closed';
+
+  const statusTextClass = isMstockConnected
+    ? 'text-emerald-700'
+    : isFeedDelayed
+      ? 'text-amber-700'
+      : 'text-slate-600';
+
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -41,7 +61,7 @@ export default function Navbar({
 
   return (
     <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-2.5 sm:px-4 py-1.5 sm:py-2 shrink-0 z-30 shadow-2xs w-full max-w-full overflow-hidden sticky top-0 font-sans">
-      <div className="w-full flex items-center justify-between gap-1 sm:gap-2.5 min-w-0">
+      <div className="w-full flex items-center justify-between gap-2 sm:gap-2.5 min-w-0">
         
         {/* Left: Brand Identity (INTRADAY PRO) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -92,12 +112,12 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Center: Clean High-Contrast Spot Ticker (Balanced on center line) */}
-        <div className="flex items-center justify-center gap-1 sm:gap-1.5 font-mono shrink-0">
-          <span className="text-xs sm:text-sm md:text-base font-extrabold text-slate-900 tracking-tight leading-none whitespace-nowrap">
+        {/* Center: Desktop/Tablet High-Contrast Spot Ticker (Mobile moves cleanly to row 2 below) */}
+        <div className="hidden sm:flex items-center justify-center gap-1.5 font-mono shrink-0">
+          <span className="text-sm md:text-base font-extrabold text-slate-900 tracking-tight leading-none whitespace-nowrap">
             ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
           </span>
-          <span className={`text-[9.5px] sm:text-xs font-bold px-1.5 py-0.5 rounded leading-none shrink-0 whitespace-nowrap flex items-center justify-center ${
+          <span className={`text-xs font-bold px-1.5 py-0.5 rounded leading-none shrink-0 whitespace-nowrap flex items-center justify-center ${
             isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
           }`}>
             {isUp ? '+' : ''}{priceChangePercent}%
@@ -112,7 +132,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => onSelectInstrument && onSelectInstrument('NIFTY')}
-              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
+              className={`px-2 py-1 sm:py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
                 selectedInstrument === 'NIFTY'
                   ? 'bg-blue-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -123,7 +143,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => onSelectInstrument && onSelectInstrument('SENSEX')}
-              className={`px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
+              className={`px-2 py-1 sm:py-0.5 text-[10px] sm:text-xs font-black rounded-md transition cursor-pointer leading-none flex items-center justify-center ${
                 selectedInstrument === 'SENSEX'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -133,40 +153,28 @@ export default function Navbar({
             </button>
           </div>
 
-          {/* Market Status Dot */}
+          {/* Market Status Dot (Desktop) */}
           <div className="items-center gap-1 text-[10px] text-slate-500 pl-1 border-l border-slate-200 hidden lg:flex shrink-0">
-            <span className={`w-1.5 h-1.5 rounded-full ${
-              isFeedDelayed
-                ? 'bg-amber-500 animate-pulse'
-                : isMarketOpen
-                  ? 'bg-emerald-500 animate-pulse'
-                  : 'bg-slate-400'
-            }`}></span>
-            <span className={`text-[10px] uppercase font-bold ${isMstockConnected ? 'text-emerald-700' : isFeedDelayed ? 'text-amber-700' : 'text-slate-600'}`}>
-              {isMstockConnected
-                ? 'm.Stock Live'
-                : isFeedDelayed
-                  ? `${selectedInstrument === 'SENSEX' ? 'BSE' : 'NSE'} 15m Delayed`
-                  : isMarketOpen
-                    ? (selectedInstrument === 'SENSEX' ? 'BSE Live (3s)' : 'NSE Live (3s)')
-                    : 'Closed'}
+            <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`}></span>
+            <span className={`text-[10px] uppercase font-bold ${statusTextClass}`}>
+              {statusLabel}
             </span>
           </div>
 
-          {/* Broker Connect Button (Compact single-line pill) */}
+          {/* Broker Connect Button (Fits cleanly on mobile with icon + dot, full text on >=370px/sm+) */}
           {onOpenBrokerSettings && (
             <button
               type="button"
               onClick={onOpenBrokerSettings}
               title={isMstockConnected ? 'm.Stock Live Feed Connected' : 'Connect m.Stock Broker API'}
-              className={`flex items-center gap-1 px-1.5 sm:px-2.5 h-[26px] sm:h-[32px] rounded-lg border text-[11px] font-bold transition cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${
+              className={`flex items-center gap-1 px-2 sm:px-2.5 h-[26px] sm:h-[32px] rounded-lg border text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer shadow-2xs shrink-0 whitespace-nowrap ${
                 isMstockConnected
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500 hover:text-blue-600'
               }`}
             >
               <Plug className={`w-3.5 h-3.5 shrink-0 ${isMstockConnected ? 'text-emerald-600' : 'text-slate-500'}`} />
-              <span className="hidden sm:inline">{isMstockConnected ? 'm.Stock' : 'Broker'}</span>
+              <span className="hidden min-[380px]:inline">{isMstockConnected ? 'm.Stock' : 'Broker'}</span>
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isMstockConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`}></span>
             </button>
           )}
@@ -191,6 +199,33 @@ export default function Navbar({
 
         </div>
 
+      </div>
+
+      {/* Mobile Row 2: Clean Spot Ticker + Feed Status Bar (Never clips on small screens) */}
+      <div className="flex sm:hidden items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[10px] font-black text-slate-700 uppercase tracking-wide shrink-0">
+            {selectedInstrument === 'SENSEX' ? 'BSE SENSEX' : 'NIFTY 50'}
+          </span>
+          <span className="text-slate-300 text-[10px]">•</span>
+          <span className="flex items-center gap-1 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass}`}></span>
+            <span className={`text-[9.5px] uppercase font-bold truncate ${statusTextClass}`}>
+              {statusLabel}
+            </span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 font-mono shrink-0">
+          <span className="text-xs font-extrabold text-slate-900 tracking-tight leading-none whitespace-nowrap">
+            ₹{currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+          </span>
+          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded leading-none whitespace-nowrap ${
+            isUp ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
+          }`}>
+            {isUp ? '+' : ''}{priceChangePercent}%
+          </span>
+        </div>
       </div>
     </header>
   );

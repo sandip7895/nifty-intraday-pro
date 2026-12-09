@@ -118,7 +118,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen lg:h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[#f8fafc] text-slate-800 overflow-y-auto lg:overflow-hidden font-sans">
+    <div className="min-h-screen lg:h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#f8fafc] text-slate-800 lg:overflow-hidden font-sans">
 
       {/* Top Sleek Sahi / Kite Style Navbar */}
       <Navbar
@@ -135,7 +135,7 @@ export default function App() {
       />
 
       {/* Main Dashboard Container */}
-      <main className="flex-1 min-h-0 w-full p-2 sm:p-3 flex flex-col gap-2.5 overflow-y-auto lg:overflow-hidden pb-20 lg:pb-2.5">
+      <main className="flex-1 min-h-0 w-full p-2 sm:p-3 flex flex-col gap-2.5 lg:overflow-hidden pb-20 lg:pb-2.5">
 
         {/* Replay Banner if in Historical Replay Mode */}
         {isReplaying && (
