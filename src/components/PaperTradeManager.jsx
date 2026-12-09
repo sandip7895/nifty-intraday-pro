@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
-import { RotateCcw, Trash2, ArrowUpRight, ArrowDownRight, Layers, Wallet } from 'lucide-react';
+import { RotateCcw, Trash2, Layers, Wallet, Bot, ShieldAlert } from 'lucide-react';
 
 export default function PaperTradeManager({
   paperBalance = 100000,
   positions = [],
   closedTrades = [],
   onClosePosition,
-  onResetAccount
+  onResetAccount,
+  autoPaperEnabled = false,
+  onToggleAutoPaper,
+  autoPaperLots = 1,
+  onChangeAutoLots,
+  dailyMaxLoss = 3000,
+  onChangeDailyMaxLoss,
+  hasAutoTradedToday = false,
+  isKillSwitchTriggered = false,
+  isLiveSession = false
 }) {
   const [activeTab, setActiveTab] = useState('positions');
 
@@ -117,6 +126,76 @@ export default function PaperTradeManager({
         </div>
       </div>
 
+      {/* Auto Paper Pilot Strip (2-3 Day Live Browser Simulation Before Real Auto) */}
+      {onToggleAutoPaper && (
+        <div className={`mt-2 px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 flex-wrap text-[11px] shrink-0 ${
+          isKillSwitchTriggered
+            ? 'bg-rose-50 border-rose-200 text-rose-900'
+            : autoPaperEnabled
+              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+              : 'bg-slate-50 border-slate-200/80 text-slate-600'
+        }`}>
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => onToggleAutoPaper(!autoPaperEnabled)}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-extrabold text-[10.5px] transition cursor-pointer shadow-2xs shrink-0 ${
+                autoPaperEnabled
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-white text-slate-700 border border-slate-300 hover:border-blue-500'
+              }`}
+            >
+              <Bot className="w-3 h-3" />
+              <span>AUTO PAPER: {autoPaperEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+
+            <span className="text-[10.5px] font-medium truncate">
+              {isKillSwitchTriggered ? (
+                <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  Kill-Switch Hit (-₹{dailyMaxLoss.toLocaleString('en-IN')})
+                </span>
+              ) : autoPaperEnabled ? (
+                hasAutoTradedToday
+                  ? '1/1 Auto Trade Active/Done Today'
+                  : isLiveSession
+                    ? 'Armed • Auto-Buying Live Setup'
+                    : 'Armed • Keep Tab Open in Market'
+              ) : (
+                'Manual Click Mode'
+              )}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
+            {onChangeAutoLots && (
+              <select
+                value={autoPaperLots}
+                onChange={(e) => onChangeAutoLots(Number(e.target.value))}
+                title="Auto Paper Lot Size"
+                className="px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-800 font-bold cursor-pointer"
+              >
+                <option value={1}>1 Lot</option>
+                <option value={2}>2 Lots</option>
+                <option value={3}>3 Lots</option>
+              </select>
+            )}
+            {onChangeDailyMaxLoss && (
+              <select
+                value={dailyMaxLoss}
+                onChange={(e) => onChangeDailyMaxLoss(Number(e.target.value))}
+                title="Daily Max Loss Kill-Switch"
+                className="px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-800 font-bold cursor-pointer"
+              >
+                <option value={1500}>MaxLoss ₹1.5k</option>
+                <option value={3000}>MaxLoss ₹3k</option>
+                <option value={5000}>MaxLoss ₹5k</option>
+              </select>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Content Container (Scrollable) */}
       <div className="flex-1 min-h-0 overflow-y-auto mt-2 pr-0.5">
         
@@ -151,6 +230,11 @@ export default function PaperTradeManager({
                             {pos.type === 'BUY_CE' ? 'CALL' : 'PUT'}
                           </span>
                           <span className="text-xs font-bold text-slate-900 truncate">{pos.strike}</span>
+                          {pos.isAuto && (
+                            <span className="text-[8.5px] font-black px-1 py-0.2 rounded bg-blue-100 text-blue-700 border border-blue-200 uppercase leading-none">
+                              AUTO
+                            </span>
+                          )}
                           <span className="text-[10px] text-slate-400 font-mono">({pos.qty} Qty)</span>
                         </div>
 
@@ -229,6 +313,9 @@ export default function PaperTradeManager({
                               {t.type === 'BUY_CE' ? 'CE' : 'PE'}
                             </span>
                             {t.strike}
+                            {t.isAuto && (
+                              <span className="ml-1 text-[8px] font-black px-1 py-0.2 rounded bg-blue-100 text-blue-700 uppercase">AUTO</span>
+                            )}
                           </td>
                           <td className="py-1.5 px-1.5 text-slate-500">{t.qty || 65}</td>
                           <td className="py-1.5 px-1.5 text-slate-600">₹{t.entryPrice}</td>

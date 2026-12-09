@@ -33,6 +33,14 @@ export default function App() {
     executePaperTrade,
     closePositionManually,
     resetPaperAccount,
+    autoPaperEnabled,
+    setAutoPaperEnabled,
+    autoPaperLots,
+    setAutoPaperLots,
+    dailyMaxLoss,
+    setDailyMaxLoss,
+    hasAutoTradedToday,
+    isKillSwitchTriggered,
     isMarketOpen,
     isFeedDelayed,
     isPreviousSessionShowing,
@@ -224,6 +232,15 @@ export default function App() {
               closedTrades={closedTrades}
               onClosePosition={closePositionManually}
               onResetAccount={resetPaperAccount}
+              autoPaperEnabled={autoPaperEnabled}
+              onToggleAutoPaper={setAutoPaperEnabled}
+              autoPaperLots={autoPaperLots}
+              onChangeAutoLots={setAutoPaperLots}
+              dailyMaxLoss={dailyMaxLoss}
+              onChangeDailyMaxLoss={setDailyMaxLoss}
+              hasAutoTradedToday={hasAutoTradedToday}
+              isKillSwitchTriggered={isKillSwitchTriggered}
+              isLiveSession={isLiveSession}
             />
           </div>
 

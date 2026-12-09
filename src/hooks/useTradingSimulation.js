@@ -13,7 +13,8 @@ import {
 } from '../services/marketDataService';
 import {
   isMstockActive,
-  fetchRealOptionSessionData
+  fetchRealOptionSessionData,
+  getTodayIST
 } from '../services/mstockService';
 import {
   playSignalChime,
@@ -66,6 +67,12 @@ export function checkIsMarketOpen() {
   return totalMins >= marketOpenMins && totalMins <= marketCloseMins;
 }
 
+function getIstMinutesNow() {
+  const now = new Date();
+  const istDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  return istDate.getHours() * 60 + istDate.getMinutes();
+}
+
 export function useTradingSimulation() {
   const [instrument, setInstrument] = useState('NIFTY'); // 'NIFTY' | 'SENSEX'
   const [candles, setCandles] = useState([]);
@@ -114,6 +121,66 @@ export function useTradingSimulation() {
       return [];
     }
   });
+
+  // Auto Paper Trading Pilot State (persisted in localStorage; runs in-browser with strict safety guards)
+  const [autoPaperEnabled, setAutoPaperEnabled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('nifty_pro_auto_paper_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [autoPaperLots, setAutoPaperLots] = useState(() => {
+    if (typeof window === 'undefined') return 1;
+    try {
+      const v = Number(localStorage.getItem('nifty_pro_auto_paper_lots'));
+      return v >= 1 && v <= 10 ? v : 1;
+    } catch {
+      return 1;
+    }
+  });
+
+  const [dailyMaxLoss, setDailyMaxLoss] = useState(() => {
+    if (typeof window === 'undefined') return 3000;
+    try {
+      const v = Number(localStorage.getItem('nifty_pro_daily_max_loss'));
+      return v >= 500 ? v : 3000;
+    } catch {
+      return 3000;
+    }
+  });
+
+  const [autoTradedKeys, setAutoTradedKeys] = useState(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem('nifty_pro_auto_traded_keys');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try { localStorage.setItem('nifty_pro_auto_paper_enabled', String(autoPaperEnabled)); } catch {}
+  }, [autoPaperEnabled]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try { localStorage.setItem('nifty_pro_auto_paper_lots', String(autoPaperLots)); } catch {}
+  }, [autoPaperLots]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try { localStorage.setItem('nifty_pro_daily_max_loss', String(dailyMaxLoss)); } catch {}
+  }, [dailyMaxLoss]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try { localStorage.setItem('nifty_pro_auto_traded_keys', JSON.stringify(autoTradedKeys)); } catch {}
+  }, [autoTradedKeys]);
 
   // Automatically sync paper trade changes to localStorage
   useEffect(() => {
@@ -373,31 +440,54 @@ export function useTradingSimulation() {
     }
   }, [activeSignal?.instrument, activeSignal?.strikeName, activeSignal?.timestamp, activeSignal?.action]);
 
-  // Paper Trade Execution
-  const executePaperTrade = (signal) => {
+  const todayIST = getTodayIST();
+  const todayClosedPnl = closedTrades
+    .filter(t => t.rawDate === todayIST)
+    .reduce((acc, t) => acc + (t.pnl || 0), 0);
+  const isKillSwitchTriggered = todayClosedPnl <= -dailyMaxLoss;
+  const autoTradeKeyToday = `${instrument}_${todayIST}`;
+  const hasAutoTradedToday = autoTradedKeys.includes(autoTradeKeyToday);
+
+  // Paper Trade Execution (Supports both Manual Click & Automated Paper Pilot)
+  const executePaperTrade = useCallback((signal, options = { isAuto: false }) => {
     if (!signal || signal.action === 'WAIT') return false;
 
+    const isAuto = Boolean(options?.isAuto);
     const qty = signal.lotSize || currentConfig.lotSize;
-    const requiredMargin = Math.round(signal.optionEntry * qty);
+
+    // When m.Stock is live & connected, prefer real Exchange Option LTP as execution fill price
+    const liveEntry = (isMstockConnected && realOptionLtp != null && confirmedTrade?.strike === signal.strikeName)
+      ? Number(realOptionLtp.toFixed(1))
+      : signal.optionEntry;
+
+    const t1Spread = Math.max(5, Number((signal.optionTarget1 - signal.optionEntry).toFixed(1)));
+    const t2Spread = Math.max(10, Number((signal.optionTarget2 - signal.optionEntry).toFixed(1)));
+    const slSpread = Math.max(4, Number((signal.optionEntry - signal.optionSl).toFixed(1)));
+
+    const requiredMargin = Math.round(liveEntry * qty);
 
     if (paperBalance < requiredMargin) {
-      alert(`Insufficient virtual balance! Required: ₹${requiredMargin.toLocaleString('en-IN')}. Please reset funds.`);
+      if (!isAuto) {
+        alert(`Insufficient virtual balance! Required: ₹${requiredMargin.toLocaleString('en-IN')}. Please reset funds.`);
+      }
       return false;
     }
 
     const newPosition = {
-      id: 'pos-' + Date.now(),
+      id: (isAuto ? 'auto-' : 'pos-') + Date.now(),
+      isAuto,
+      rawDate: getTodayIST(),
       time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
       type: signal.action,
       strike: signal.strikeName,
       instrument: signal.instrument || currentConfig.id,
       qty,
-      entryPrice: signal.optionEntry,
-      currentPrice: signal.optionEntry,
+      entryPrice: liveEntry,
+      currentPrice: liveEntry,
       spotAtEntry: (hasCandles && currentPrice) ? currentPrice : (signal.spotTrigger || currentConfig.defaultPrice),
-      sl: signal.optionSl,
-      target1: signal.optionTarget1,
-      target2: signal.optionTarget2,
+      sl: Number(Math.max(1, liveEntry - slSpread).toFixed(1)),
+      target1: Number((liveEntry + t1Spread).toFixed(1)),
+      target2: Number((liveEntry + t2Spread).toFixed(1)),
       pnl: 0,
       pnlPercent: 0
     };
@@ -405,14 +495,54 @@ export function useTradingSimulation() {
     setPaperBalance(prev => prev - requiredMargin);
     setPositions(prev => [newPosition, ...prev]);
     return true;
-  };
+  }, [paperBalance, currentConfig.id, currentConfig.lotSize, currentConfig.defaultPrice, hasCandles, currentPrice, isMstockConnected, realOptionLtp, confirmedTrade?.strike]);
 
-  // Live P&L tracking and Auto Target 1 / SL Exit for open paper trade positions
+  // Auto Paper Buy Engine (Triggers ONLY during real live market hours when OPEN setup fires & passes guards)
+  useEffect(() => {
+    if (!autoPaperEnabled || !isLiveSession || isLoading || !hasCandles) return;
+    if (!confirmedTrade || confirmedTrade.status !== 'OPEN') return;
+    if (isKillSwitchTriggered || hasAutoTradedToday) return;
+
+    const istMins = getIstMinutesNow();
+    if (istMins < (9 * 60 + 15) || istMins >= (15 * 60 + 10)) return;
+
+    const alreadyOpenSameStrike = positions.some(
+      p => p.instrument === instrument && p.strike === confirmedTrade.strike
+    );
+    if (alreadyOpenSameStrike) return;
+
+    const ok = executePaperTrade(
+      { ...activeSignal, lotSize: currentConfig.lotSize * autoPaperLots },
+      { isAuto: true }
+    );
+    if (ok) {
+      setAutoTradedKeys(prev => (prev.includes(autoTradeKeyToday) ? prev : [...prev, autoTradeKeyToday]));
+      playSignalChime();
+    }
+  }, [
+    autoPaperEnabled,
+    isLiveSession,
+    isLoading,
+    hasCandles,
+    confirmedTrade,
+    isKillSwitchTriggered,
+    hasAutoTradedToday,
+    positions,
+    instrument,
+    activeSignal,
+    currentConfig.lotSize,
+    autoPaperLots,
+    autoTradeKeyToday,
+    executePaperTrade
+  ]);
+
+  // Live P&L tracking and Auto Target 1 / SL / 3:15 PM EOD Exit for open paper trade positions
   useEffect(() => {
     // CRITICAL GUARD: Never evaluate live P&L or auto-exits during initial loading or before real candles are fetched.
     // This prevents dummy initial fallback prices from triggering a false premature Stop Loss on page refresh!
     if (positions.length === 0 || !hasCandles || isLoading || !currentPrice) return;
 
+    const isEodSquareOff = isLiveSession && getIstMinutesNow() >= (15 * 60 + 15);
     let hasExits = false;
     const remainingPositions = [];
     const newClosed = [];
@@ -444,6 +574,8 @@ export function useTradingSimulation() {
         playTargetChime();
         newClosed.push({
           id: 'closed-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+          isAuto: Boolean(pos.isAuto),
+          rawDate: pos.rawDate || todayIST,
           time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
           type: pos.type,
           strike: pos.strike,
@@ -452,7 +584,7 @@ export function useTradingSimulation() {
           entryPrice: pos.entryPrice,
           exitPrice: pos.target1,
           pnl: Number(((pos.target1 - pos.entryPrice) * pos.qty).toFixed(2)),
-          reason: `🎯 Target 1 Auto-Booked (+${t1Pct}%)`,
+          reason: pos.isAuto ? `🤖 Auto-Booked Target 1 (+${t1Pct}%)` : `🎯 Target 1 Auto-Booked (+${t1Pct}%)`,
           status: 'PROFIT'
         });
       }
@@ -463,6 +595,8 @@ export function useTradingSimulation() {
         playSlChime();
         newClosed.push({
           id: 'closed-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+          isAuto: Boolean(pos.isAuto),
+          rawDate: pos.rawDate || todayIST,
           time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
           type: pos.type,
           strike: pos.strike,
@@ -471,8 +605,28 @@ export function useTradingSimulation() {
           entryPrice: pos.entryPrice,
           exitPrice: pos.sl,
           pnl: Number(((pos.sl - pos.entryPrice) * pos.qty).toFixed(2)),
-          reason: `🛑 Stop Loss Auto-Cut (-${slPct}%)`,
+          reason: pos.isAuto ? `🤖 Auto-Cut SL (-${slPct}%)` : `🛑 Stop Loss Auto-Cut (-${slPct}%)`,
           status: 'LOSS'
+        });
+      }
+      // Auto 03:15 PM Intraday Square-Off
+      else if (pos.isAuto && isEodSquareOff) {
+        hasExits = true;
+        fundToAdd += liveOptPrice * pos.qty;
+        newClosed.push({
+          id: 'closed-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+          isAuto: true,
+          rawDate: pos.rawDate || todayIST,
+          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          type: pos.type,
+          strike: pos.strike,
+          instrument: pos.instrument,
+          qty: pos.qty,
+          entryPrice: pos.entryPrice,
+          exitPrice: liveOptPrice,
+          pnl: livePnl,
+          reason: '🤖 3:15 PM Auto Square-Off',
+          status: livePnl >= 0 ? 'PROFIT' : 'LOSS'
         });
       }
       // Position still active - update live price & PnL
@@ -499,7 +653,7 @@ export function useTradingSimulation() {
         setPositions(remainingPositions);
       }
     }
-  }, [currentPrice, realOptionLtp, isMstockConnected, confirmedTrade?.strike, instrument, hasCandles, isLoading, currentConfig.delta]);
+  }, [currentPrice, realOptionLtp, isMstockConnected, confirmedTrade?.strike, instrument, hasCandles, isLoading, isLiveSession, todayIST, currentConfig.delta]);
 
   const closePositionManually = (positionId) => {
     const pos = positions.find(p => p.id === positionId);
@@ -511,6 +665,8 @@ export function useTradingSimulation() {
     setClosedTrades(closed => [
       {
         id: 'closed-' + Date.now(),
+        isAuto: Boolean(pos.isAuto),
+        rawDate: pos.rawDate || todayIST,
         time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         type: pos.type,
         strike: pos.strike,
@@ -532,11 +688,13 @@ export function useTradingSimulation() {
     setPaperBalance(100000);
     setPositions([]);
     setClosedTrades([]);
+    setAutoTradedKeys([]);
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('nifty_pro_paper_balance', '100000');
         localStorage.removeItem('nifty_pro_paper_positions');
         localStorage.removeItem('nifty_pro_paper_closed_trades');
+        localStorage.removeItem('nifty_pro_auto_traded_keys');
       } catch (e) {
         console.error('Failed to clear paper storage:', e);
       }
@@ -566,6 +724,15 @@ export function useTradingSimulation() {
     executePaperTrade,
     closePositionManually,
     resetPaperAccount,
+    autoPaperEnabled,
+    setAutoPaperEnabled,
+    autoPaperLots,
+    setAutoPaperLots,
+    dailyMaxLoss,
+    setDailyMaxLoss,
+    hasAutoTradedToday,
+    isKillSwitchTriggered,
+    todayClosedPnl,
     isMarketOpen,
     isFeedDelayed,
     isPreviousSessionShowing,
