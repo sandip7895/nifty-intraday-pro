@@ -395,6 +395,7 @@ export function useTradingSimulation() {
     optionTarget2: confirmedTrade.target2,
     accuracy: confirmedTrade.accuracy || 88,
     timestamp: confirmedTrade.time,
+    rawDate: confirmedTrade.rawDate,
     result: confirmedTrade.result,
     status: confirmedTrade.status,
     entryCandleIndex: confirmedTrade.entryCandleIndex,

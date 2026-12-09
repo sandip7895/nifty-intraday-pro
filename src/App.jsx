@@ -89,6 +89,7 @@ export default function App() {
     optionTarget2: replayedDay.trade.target2,
     accuracy: replayedDay.trade.accuracy || 85,
     timestamp: replayedDay.trade.time,
+    rawDate: replayedDay.trade.rawDate,
     result: replayedDay.trade.result,
     status: replayedDay.trade.status,
     entryCandleIndex: replayedDay.trade.entryCandleIndex,
@@ -307,6 +308,8 @@ export default function App() {
       <BrokerSettingsModal
         isOpen={isBrokerModalOpen}
         onClose={() => setIsBrokerModalOpen(false)}
+        testStrikeName={activeSignal?.strikeName}
+        testSessionDate={activeSignal?.rawDate}
       />
 
     </div>

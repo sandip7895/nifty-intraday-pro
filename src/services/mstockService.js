@@ -656,8 +656,19 @@ export async function getMstockOptionMaster() {
   return masterLoadPromise;
 }
 
+function getExpectedWeeklyExpiryISO(sessionDateISO, underlying) {
+  const targetDow = underlying === 'SENSEX' ? 4 : 2; // NIFTY: Tuesday (2), SENSEX: Thursday (4)
+  const dt = new Date(`${sessionDateISO}T09:15:00+05:30`);
+  if (isNaN(dt.getTime())) return sessionDateISO;
+  const currentDow = dt.getUTCDay(); // safe with IST date since 09:15 IST is 03:45 UTC (same calendar date!)
+  const daysUntil = (targetDow - currentDow + 7) % 7;
+  dt.setUTCDate(dt.getUTCDate() + daysUntil);
+  return dt.toISOString().slice(0, 10);
+}
+
 /**
- * Find exact exchange token & contract for e.g. "NIFTY 25600 PE" or "SENSEX 83300 PE" on a given IST date
+ * Find exact exchange token & contract for e.g. "NIFTY 25600 PE" or "SENSEX 83300 PE" on a given IST date.
+ * Rejects next-week contracts when the session's true weekly expiry has already expired from OpenAPIScripMaster.
  */
 export async function findMstockOptionContract(strikeName, sessionDateISO = getTodayIST()) {
   if (!isMstockActive() || !strikeName) return null;
@@ -666,6 +677,7 @@ export async function findMstockOptionContract(strikeName, sessionDateISO = getT
 
   const [, underlying, strikeStr, optType] = m;
   const targetStrike = Number(strikeStr);
+  const maxWeeklyExpiryISO = getExpectedWeeklyExpiryISO(sessionDateISO, underlying);
 
   const master = await getMstockOptionMaster();
   if (!master || master.length === 0) return null;
@@ -675,7 +687,8 @@ export async function findMstockOptionContract(strikeName, sessionDateISO = getT
       item.u === underlying &&
       item.o === optType &&
       Math.abs(item.k - targetStrike) < 0.5 &&
-      item.x >= sessionDateISO
+      item.x >= sessionDateISO &&
+      item.x <= maxWeeklyExpiryISO
     )
     .sort((a, b) => a.x.localeCompare(b.x));
 
@@ -763,7 +776,7 @@ export async function fetchRealOptionSessionData(strikeName, sessionDateISO = ge
 /**
  * Full diagnostic check for m.Stock Spot Quote, Option Scrip Master, Contract Lookup, and Historical Option Candles
  */
-export async function diagnoseMstockOptionFeed(strikeName = 'NIFTY 25600 PE', sessionDateISO = '2026-12-04') {
+export async function diagnoseMstockOptionFeed(strikeName = 'NIFTY 26000 CE', sessionDateISO = getTodayIST()) {
   if (!isMstockActive()) {
     return { ok: false, step: 'AUTH', message: 'Not logged in for today.' };
   }

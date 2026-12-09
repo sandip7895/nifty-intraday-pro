@@ -26,7 +26,7 @@ import {
   getTodayIST
 } from '../services/mstockService';
 
-export default function BrokerSettingsModal({ isOpen, onClose }) {
+export default function BrokerSettingsModal({ isOpen, onClose, testStrikeName = 'NIFTY 26000 CE', testSessionDate }) {
   const [config, setConfig] = useState(getMstockConfig);
   const [clientCodeInput, setClientCodeInput] = useState('');
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -118,7 +118,7 @@ export default function BrokerSettingsModal({ isOpen, onClose }) {
         });
         return;
       }
-      const diag = await diagnoseMstockOptionFeed('NIFTY 25600 PE', '2026-12-04');
+      const diag = await diagnoseMstockOptionFeed(testStrikeName || 'NIFTY 26000 CE', testSessionDate || getTodayIST());
       if (diag.ok && diag.candlesCount > 0) {
         window.dispatchEvent(new Event('mstock-config-updated'));
         setStatusBanner({
