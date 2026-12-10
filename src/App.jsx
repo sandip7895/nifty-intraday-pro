@@ -49,6 +49,7 @@ export default function App() {
     isMstockConnected,
     realOptionCandles,
     realOptionContract,
+    realOptionLtp,
     isLoading,
     error: apiError
   } = useTradingSimulation();
@@ -210,6 +211,8 @@ export default function App() {
               onToggleChartMode={setChartMode}
               realOptionCandles={isReplaying ? replayedOptionData.candles : realOptionCandles}
               realOptionContract={isReplaying ? replayedOptionData.contract : realOptionContract}
+              realOptionLtp={isReplaying ? null : realOptionLtp}
+              isMstockConnected={isMstockConnected}
             />
           </div>
 

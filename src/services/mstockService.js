@@ -355,8 +355,21 @@ function parseMstockTimestampSec(tsStr) {
   return isNaN(ms) ? null : Math.floor(ms / 1000);
 }
 
-let winningHistCombo = null;
+const winningHistComboByExch = {};
 let lastHistError = '';
+
+function getNowClampedIstHHMM() {
+  const now = new Date();
+  const istStr = now.toLocaleTimeString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  });
+  if (istStr < '09:16') return '09:16';
+  if (istStr > '15:30') return '15:30';
+  return istStr;
+}
 
 function toDmyDate(isoDateTimeStr, includeTime = false) {
   const m = String(isoDateTimeStr || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}:\d{2}))?/);
@@ -401,7 +414,8 @@ export async function fetchMstockHistoricalCandles(exchange, symboltoken, fromDa
   };
 
   try {
-    const combos = winningHistCombo ? [winningHistCombo] : [
+    const cachedCombo = winningHistComboByExch[exchange];
+    const combos = cachedCombo ? [cachedCombo] : [
       { targetMethod: 'POST', interval: 'FIVE_MINUTE', useDmy: false, includeTime: true },
       { targetMethod: 'GET', interval: 'FIVE_MINUTE', useDmy: false, includeTime: true },
       { targetMethod: 'POST', interval: '5minute', useDmy: false, includeTime: true },
@@ -414,7 +428,7 @@ export async function fetchMstockHistoricalCandles(exchange, symboltoken, fromDa
     for (const combo of combos) {
       const res = await tryFetch(combo);
       if (res.ok && res.candles && res.candles.length > 0) {
-        winningHistCombo = combo;
+        winningHistComboByExch[exchange] = combo;
         rawCandles = res.candles;
         lastHistError = '';
         break;
@@ -714,11 +728,12 @@ async function fetchCandlesCached(exchange, token, dateISO, ttlMs = 15000) {
   if (cached && (now - cached.ts) < ttlMs && cached.data.length > 0) {
     return cached.data;
   }
+  const endHHMM = dateISO === getTodayIST() ? getNowClampedIstHHMM() : '15:30';
   const candles = await fetchMstockHistoricalCandles(
     exchange,
     token,
     `${dateISO} 09:15`,
-    `${dateISO} 15:30`
+    `${dateISO} ${endHHMM}`
   );
   if (candles && candles.length > 0) {
     candleCache.set(key, { ts: now, data: candles });

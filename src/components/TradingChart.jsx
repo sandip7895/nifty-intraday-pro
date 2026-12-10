@@ -131,7 +131,9 @@ export default function TradingChart({
   chartMode: externalChartMode,
   onToggleChartMode,
   realOptionCandles = [],
-  realOptionContract = null
+  realOptionContract = null,
+  realOptionLtp = null,
+  isMstockConnected = false
 }) {
   const [internalChartMode, setInternalChartMode] = useState('SPOT');
   const chartMode = externalChartMode !== undefined ? externalChartMode : internalChartMode;
@@ -369,16 +371,28 @@ export default function TradingChart({
         volume: c.volume || 1000
       }));
     } else if (chartMode === 'OPTION') {
-      formattedCandles = candles.map(c => {
+      const hasRealLtp = realOptionLtp != null && !isNaN(Number(realOptionLtp));
+      const lastRawCandle = candles[candles.length - 1];
+      const rawLastCloseDelta = isCe ? (lastRawCandle.close - spotEntry) : (spotEntry - lastRawCandle.close);
+      const rawLastOpt = calcOptionPriceFromSpot(baseEntryPrice, rawLastCloseDelta, delta, 2);
+      // In WAIT mode, shift curve cleanly to real m.Stock Option LTP; when signal is locked, gently sync latest bar close
+      const curveShift = (hasRealLtp && (!activeSignal || activeSignal.action === 'WAIT'))
+        ? Number((Number(realOptionLtp) - rawLastOpt).toFixed(2))
+        : 0;
+
+      formattedCandles = candles.map((c, idx) => {
         const openDelta = isCe ? (c.open - spotEntry) : (spotEntry - c.open);
         const highDelta = isCe ? (c.high - spotEntry) : (spotEntry - c.low);
         const lowDelta = isCe ? (c.low - spotEntry) : (spotEntry - c.high);
         const closeDelta = isCe ? (c.close - spotEntry) : (spotEntry - c.close);
 
-        const o = calcOptionPriceFromSpot(baseEntryPrice, openDelta, delta, 2);
-        const h = calcOptionPriceFromSpot(baseEntryPrice, highDelta, delta, 2);
-        const l = calcOptionPriceFromSpot(baseEntryPrice, lowDelta, delta, 2);
-        const cl = calcOptionPriceFromSpot(baseEntryPrice, closeDelta, delta, 2);
+        const o = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, openDelta, delta, 2) + curveShift).toFixed(2)));
+        const h = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, highDelta, delta, 2) + curveShift).toFixed(2)));
+        const l = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, lowDelta, delta, 2) + curveShift).toFixed(2)));
+        let cl = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, closeDelta, delta, 2) + curveShift).toFixed(2)));
+        if (hasRealLtp && idx === candles.length - 1) {
+          cl = Math.max(1, Number(Number(realOptionLtp).toFixed(2)));
+        }
         return {
           time: c.time,
           open: o,
@@ -557,9 +571,9 @@ export default function TradingChart({
           price: isBullishOnChart ? entryCandle.low : entryCandle.high,
           isAbove: !isBullishOnChart,
           text: isMobileScreen
-            ? (isCe ? '▲ BUY CALL' : '▼ BUY PUT')
+            ? (chartMode === 'OPTION' ? (isCe ? '▲ BUY CALL' : '▲ BUY PUT') : (isCe ? '▲ BUY CALL' : '▼ BUY PUT'))
             : (chartMode === 'OPTION'
-              ? `BUY ENTRY @ ₹${badgeEntryPrice}`
+              ? (isCe ? `BUY CALL @ ₹${badgeEntryPrice}` : `BUY PUT @ ₹${badgeEntryPrice}`)
               : (isCe ? `BUY CALL ENTRY @ ₹${badgeEntryPrice}` : `BUY PUT ENTRY @ ₹${badgeEntryPrice}`)),
           bgColor: isCe ? '#059669' : '#e11d48'
         });
@@ -648,7 +662,8 @@ export default function TradingChart({
     activeSignal?.exitPrice,
     activeSignal?.timestamp,
     realOptionCandles,
-    realOptionContract?.token
+    realOptionContract?.token,
+    realOptionLtp
   ]);
 
   return (
@@ -725,7 +740,9 @@ export default function TradingChart({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
               {usingRealOptionFeed
                 ? `${realOptionContract?.tradingSymbol || dynamicStrikeName} • m.Stock Real Feed`
-                : `${dynamicStrikeName} Option Chart`}
+                : (isMstockConnected && realOptionLtp != null)
+                  ? `${realOptionContract?.tradingSymbol || dynamicStrikeName} • m.Stock LTP Synced`
+                  : `${dynamicStrikeName} Option Chart`}
             </span>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <span className="text-[11px] text-slate-600">

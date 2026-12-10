@@ -7,7 +7,8 @@ import {
 import {
   isMstockActive,
   fetchMstockQuote,
-  fetchMstockSpotCandles
+  fetchMstockSpotCandles,
+  getTodayIST
 } from './mstockService.js';
 
 // Official Exchange Specifications for Dual Index Support
@@ -178,6 +179,52 @@ export function calculateDynamicOptionPremium(spotPrice, strikePrice, optionType
 export function calcOptionPriceFromSpot(entryPrice, spotDiff, delta = 0.52, decimals = 1) {
   const factor = Math.pow(10, decimals);
   return Math.round(Math.max(1, entryPrice + spotDiff * delta) * factor) / factor;
+}
+
+// Shared v6 lock storage per (instrument, date) so Live Session, Summary Report & Replay stay 100% synchronized
+export function getLockedLiveSignal(instrumentKey, dateKey) {
+  if (typeof window === 'undefined' || !dateKey) return null;
+  try {
+    localStorage.removeItem(`nifty_pro_locked_sig_${instrumentKey}_${dateKey}`);
+    localStorage.removeItem(`nifty_pro_locked_sig_v2_${instrumentKey}_${dateKey}`);
+    localStorage.removeItem(`nifty_pro_locked_sig_v3_${instrumentKey}_${dateKey}`);
+    localStorage.removeItem(`nifty_pro_locked_sig_v4_${instrumentKey}_${dateKey}`);
+    localStorage.removeItem(`nifty_pro_locked_sig_v5_${instrumentKey}_${dateKey}`);
+    const raw = localStorage.getItem(`nifty_pro_locked_sig_v6_${instrumentKey}_${dateKey}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLockedLiveSignal(instrumentKey, dateKey, trade) {
+  if (typeof window === 'undefined' || !dateKey || !trade) return;
+  try {
+    localStorage.setItem(`nifty_pro_locked_sig_v6_${instrumentKey}_${dateKey}`, JSON.stringify(trade));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+// Re-anchor a Spot-generated signal to real m.Stock Option LTP so Chart, Signal Card, and Paper Trade match 1:1
+export function anchorTradeToRealOptionLtp(trade, realLtp, instrumentKey = 'NIFTY') {
+  if (!trade || realLtp == null || isNaN(Number(realLtp))) return trade;
+  const config = INSTRUMENTS[instrumentKey] || INSTRUMENTS.NIFTY;
+  const realEntry = Number(Math.max(1, Number(realLtp)).toFixed(1));
+  const t1Spread = Number((config.target1SpotPts * config.delta).toFixed(1));
+  const t2Spread = Number((config.target2SpotPts * config.delta).toFixed(1));
+  const slSpread = Number((config.slSpotPts * config.delta).toFixed(1));
+
+  return {
+    ...trade,
+    entryPrice: realEntry,
+    currentOptPrice: realEntry,
+    target1: Number((realEntry + t1Spread).toFixed(1)),
+    target2: Number((realEntry + t2Spread).toFixed(1)),
+    sl: Number(Math.max(1, realEntry - slSpread).toFixed(1)),
+    exitPrice: trade.status === 'OPEN' ? realEntry : trade.exitPrice,
+    isRealOptionAnchored: true
+  };
 }
 
 function formatOutcomeResult(entryPrice, exitPrice, outcome) {
@@ -474,8 +521,21 @@ export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumen
   return triggeredTrade;
 }
 
-// Update a LOCKED live signal with fresh candles & real-time spot price without ever repainting/removing it
-export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpotPrice, instrumentKey = 'NIFTY') {
+function finalizeLockedOutcome(lockedTrade, finalExit, finalStatus, exitCandleIndex, lotSize) {
+  return {
+    ...lockedTrade,
+    status: finalStatus,
+    exitPrice: finalExit,
+    currentOptPrice: finalExit,
+    exitCandleIndex,
+    pnl: Number(((finalExit - lockedTrade.entryPrice) * lotSize).toFixed(2)),
+    result: formatOutcomeResult(lockedTrade.entryPrice, finalExit, finalStatus),
+    accuracy: finalStatus === 'TARGET_HIT' ? 90 : 50
+  };
+}
+
+// Update a LOCKED live signal with fresh candles & real-time spot/option price without ever repainting/removing it
+export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpotPrice, instrumentKey = 'NIFTY', realOptionState = null) {
   if (!lockedTrade || !currentDayCandles || currentDayCandles.length === 0) return lockedTrade;
   // Once Target or SL is genuinely hit and locked, keep it finalized
   if (lockedTrade.status === 'TARGET_HIT' || lockedTrade.status === 'SL_HIT') {
@@ -483,6 +543,60 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
   }
 
   const config = INSTRUMENTS[instrumentKey] || INSTRUMENTS.NIFTY;
+  const rawRealOptLtp = realOptionState?.ltp;
+  const hasRealOptLtp = rawRealOptLtp != null && !isNaN(Number(rawRealOptLtp));
+  const liveRealOptLtp = hasRealOptLtp ? Number(Math.max(1, Number(rawRealOptLtp)).toFixed(1)) : null;
+  const realOptCandles = Array.isArray(realOptionState?.candles) ? realOptionState.candles : [];
+
+  // When m.Stock Real Option feed is active, evaluate Target/SL strictly on REAL Option prices (not Spot delta)
+  if (hasRealOptLtp) {
+    if (lockedTrade.isRealOptionAnchored && realOptCandles.length > 0) {
+      const entryBarTime = currentDayCandles[lockedTrade.entryCandleIndex ?? 3]?.time || 0;
+      for (let ok = 0; ok < realOptCandles.length; ok++) {
+        const oc = realOptCandles[ok];
+        if (oc.time <= entryBarTime) continue;
+        const optTargetHit = oc.high >= lockedTrade.target1;
+        const optSlHit = oc.low <= lockedTrade.sl;
+        const mappedSpotIdx = currentDayCandles.findIndex(sc => sc.time >= oc.time);
+        const exitIdx = mappedSpotIdx >= 0 ? mappedSpotIdx : currentDayCandles.length - 1;
+
+        if (optTargetHit && !optSlHit) {
+          return finalizeLockedOutcome(lockedTrade, lockedTrade.target1, 'TARGET_HIT', exitIdx, config.lotSize);
+        }
+        if (optSlHit && !optTargetHit) {
+          return finalizeLockedOutcome(lockedTrade, lockedTrade.sl, 'SL_HIT', exitIdx, config.lotSize);
+        }
+        if (optTargetHit && optSlHit) {
+          const won = oc.close >= lockedTrade.target1;
+          return finalizeLockedOutcome(
+            lockedTrade,
+            won ? lockedTrade.target1 : lockedTrade.sl,
+            won ? 'TARGET_HIT' : 'SL_HIT',
+            exitIdx,
+            config.lotSize
+          );
+        }
+      }
+    }
+
+    if (liveRealOptLtp >= lockedTrade.target1) {
+      return finalizeLockedOutcome(lockedTrade, lockedTrade.target1, 'TARGET_HIT', currentDayCandles.length - 1, config.lotSize);
+    }
+    if (liveRealOptLtp <= lockedTrade.sl) {
+      return finalizeLockedOutcome(lockedTrade, lockedTrade.sl, 'SL_HIT', currentDayCandles.length - 1, config.lotSize);
+    }
+
+    return {
+      ...lockedTrade,
+      status: 'OPEN',
+      result: null,
+      exitCandleIndex: -1,
+      currentOptPrice: liveRealOptLtp,
+      exitPrice: liveRealOptLtp,
+      pnl: Number(((liveRealOptLtp - lockedTrade.entryPrice) * config.lotSize).toFixed(2))
+    };
+  }
+
   const isCe = lockedTrade.type === 'BUY_CE';
   const startIdx = Math.max(0, (lockedTrade.entryCandleIndex ?? 3) + 1);
 
@@ -498,41 +612,18 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
     const isSlBreached = worstSpotDelta <= -config.slSpotPts;
 
     if (isTargetReached && !isSlBreached) {
-      return {
-        ...lockedTrade,
-        status: 'TARGET_HIT',
-        exitPrice: lockedTrade.target1,
-        currentOptPrice: lockedTrade.target1,
-        exitCandleIndex: k,
-        pnl: Number(((lockedTrade.target1 - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.target1, 'TARGET_HIT'),
-        accuracy: 90
-      };
+      return finalizeLockedOutcome(lockedTrade, lockedTrade.target1, 'TARGET_HIT', k, config.lotSize);
     } else if (isSlBreached && !isTargetReached) {
-      return {
-        ...lockedTrade,
-        status: 'SL_HIT',
-        exitPrice: lockedTrade.sl,
-        currentOptPrice: lockedTrade.sl,
-        exitCandleIndex: k,
-        pnl: Number(((lockedTrade.sl - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.sl, 'SL_HIT'),
-        accuracy: 50
-      };
+      return finalizeLockedOutcome(lockedTrade, lockedTrade.sl, 'SL_HIT', k, config.lotSize);
     } else if (isTargetReached && isSlBreached) {
       const won = closeOptPrice >= lockedTrade.target1;
-      const finalExit = won ? lockedTrade.target1 : lockedTrade.sl;
-      const finalStatus = won ? 'TARGET_HIT' : 'SL_HIT';
-      return {
-        ...lockedTrade,
-        status: finalStatus,
-        exitPrice: finalExit,
-        currentOptPrice: finalExit,
-        exitCandleIndex: k,
-        pnl: Number(((finalExit - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-        result: formatOutcomeResult(lockedTrade.entryPrice, finalExit, finalStatus),
-        accuracy: won ? 90 : 50
-      };
+      return finalizeLockedOutcome(
+        lockedTrade,
+        won ? lockedTrade.target1 : lockedTrade.sl,
+        won ? 'TARGET_HIT' : 'SL_HIT',
+        k,
+        config.lotSize
+      );
     }
   }
 
@@ -543,28 +634,10 @@ export function updateLockedTradeStatus(lockedTrade, currentDayCandles, liveSpot
   const livePnl = Number(((liveOptPrice - lockedTrade.entryPrice) * config.lotSize).toFixed(2));
 
   if (liveSpotDelta >= config.target1SpotPts) {
-    return {
-      ...lockedTrade,
-      status: 'TARGET_HIT',
-      exitPrice: lockedTrade.target1,
-      currentOptPrice: lockedTrade.target1,
-      exitCandleIndex: currentDayCandles.length - 1,
-      pnl: Number(((lockedTrade.target1 - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-      result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.target1, 'TARGET_HIT'),
-      accuracy: 90
-    };
+    return finalizeLockedOutcome(lockedTrade, lockedTrade.target1, 'TARGET_HIT', currentDayCandles.length - 1, config.lotSize);
   }
   if (liveSpotDelta <= -config.slSpotPts) {
-    return {
-      ...lockedTrade,
-      status: 'SL_HIT',
-      exitPrice: lockedTrade.sl,
-      currentOptPrice: lockedTrade.sl,
-      exitCandleIndex: currentDayCandles.length - 1,
-      pnl: Number(((lockedTrade.sl - lockedTrade.entryPrice) * config.lotSize).toFixed(2)),
-      result: formatOutcomeResult(lockedTrade.entryPrice, lockedTrade.sl, 'SL_HIT'),
-      accuracy: 50
-    };
+    return finalizeLockedOutcome(lockedTrade, lockedTrade.sl, 'SL_HIT', currentDayCandles.length - 1, config.lotSize);
   }
 
   return {
@@ -741,6 +814,7 @@ export const fetchNifty60DayCandles = (range = '60d') => fetchHistoricalCandles(
 // Universal Backtest with Brokerage, STT & Realistic Net Take-Home P&L
 export function runBacktest(daySessions, instrumentKey = 'NIFTY') {
   const config = INSTRUMENTS[instrumentKey] || INSTRUMENTS.NIFTY;
+  const todayIST = getTodayIST();
   const tradeLog = [];
   let cumulativePnl = 0;
   let maxDrawdown = 0;
@@ -751,6 +825,21 @@ export function runBacktest(daySessions, instrumentKey = 'NIFTY') {
     const currentDay = daySessions[d];
 
     if (!prevDay.candles.length || !currentDay.candles.length) continue;
+
+    // For today's live session, always prefer the locked live trade so Report/Replay match Live Dashboard 1:1
+    if (currentDay.date === todayIST) {
+      const lockedToday = getLockedLiveSignal(instrumentKey, todayIST);
+      if (lockedToday) {
+        const syncedToday = (lockedToday.status === 'TARGET_HIT' || lockedToday.status === 'SL_HIT' || lockedToday.isRealOptionAnchored)
+          ? { ...lockedToday }
+          : updateLockedTradeStatus(lockedToday, currentDay.candles, null, instrumentKey);
+        if (!syncedToday.result) {
+          syncedToday.result = syncedToday.pnl >= 0 ? 'Live Trade Open (+)' : 'Live Trade Open (-)';
+        }
+        tradeLog.push(syncedToday);
+        continue;
+      }
+    }
 
     const prevHigh = Math.max(...prevDay.candles.map(c => c.high));
     const prevLow = Math.min(...prevDay.candles.map(c => c.low));

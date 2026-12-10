@@ -15,6 +15,11 @@ import {
   runBacktest,
   INSTRUMENTS
 } from '../services/marketDataService';
+import {
+  isMstockActive,
+  fetchMstockSpotCandles,
+  getTodayIST
+} from '../services/mstockService';
 
 export default function BacktestModal({
   isOpen,
@@ -86,9 +91,29 @@ export default function BacktestModal({
     setError(null);
 
     try {
-      const daySessions = await fetchHistoricalCandles('60d', inst);
+      const todayIST = getTodayIST();
+      const [daySessions, mTodayCandles] = await Promise.all([
+        fetchHistoricalCandles('60d', inst),
+        isMstockActive() ? fetchMstockSpotCandles(inst, todayIST).catch(() => []) : Promise.resolve([])
+      ]);
       if (!daySessions || daySessions.length === 0) {
         throw new Error(`No historical candles returned from ${inst} market feed`);
+      }
+
+      if (mTodayCandles && mTodayCandles.length > 0) {
+        const displayDate = new Date(`${todayIST}T09:15:00+05:30`).toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        });
+        const existingIdx = daySessions.findIndex(s => s.date === todayIST);
+        const todayEntry = { date: todayIST, displayDate, candles: mTodayCandles };
+        if (existingIdx >= 0) {
+          daySessions[existingIdx] = todayEntry;
+        } else {
+          daySessions.push(todayEntry);
+        }
       }
 
       setAllSessionsData(daySessions);

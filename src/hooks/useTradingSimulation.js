@@ -9,7 +9,10 @@ import {
   fetchLatestSession,
   updateLockedTradeStatus,
   calculateDynamicOptionPremium,
-  calcOptionPriceFromSpot
+  calcOptionPriceFromSpot,
+  getLockedLiveSignal,
+  saveLockedLiveSignal,
+  anchorTradeToRealOptionLtp
 } from '../services/marketDataService';
 import {
   isMstockActive,
@@ -21,32 +24,6 @@ import {
   playTargetChime,
   playSlChime
 } from '../services/audioService';
-
-// Helper to safely read/write locked live signal per (instrument, date) so live signals NEVER flicker/disappear
-// Uses v5 key to ensure stale legacy outcomes from prior pricing formulas are cleanly purged
-function getLockedLiveSignal(instrumentKey, dateKey) {
-  if (typeof window === 'undefined' || !dateKey) return null;
-  try {
-    // Purge legacy v1/v2/v3/v4 keys if present
-    localStorage.removeItem(`nifty_pro_locked_sig_${instrumentKey}_${dateKey}`);
-    localStorage.removeItem(`nifty_pro_locked_sig_v2_${instrumentKey}_${dateKey}`);
-    localStorage.removeItem(`nifty_pro_locked_sig_v3_${instrumentKey}_${dateKey}`);
-    localStorage.removeItem(`nifty_pro_locked_sig_v4_${instrumentKey}_${dateKey}`);
-    const raw = localStorage.getItem(`nifty_pro_locked_sig_v5_${instrumentKey}_${dateKey}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveLockedLiveSignal(instrumentKey, dateKey, trade) {
-  if (typeof window === 'undefined' || !dateKey || !trade) return;
-  try {
-    localStorage.setItem(`nifty_pro_locked_sig_v5_${instrumentKey}_${dateKey}`, JSON.stringify(trade));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 // Check if Indian Stock Market (NSE / BSE) is open in IST
 export function checkIsMarketOpen() {
@@ -236,18 +213,55 @@ export function useTradingSimulation() {
         setSessionDisplayDate(data.sessionDisplayDate || '');
         setFeedSource(data.feedSource || 'Yahoo Exchange');
 
+        const existingLocked = getLockedLiveSignal(targetInstrument, data.latestDate);
+        const candidateStrike = existingLocked?.strike || data.confirmedTrade?.strike;
+        let realOptionState = null;
+
+        // Fetch real Exchange Option candles + live LTP BEFORE locking/evaluating so Signal, Chart & Paper Trade stay 1:1
+        if (isMstockActive() && candidateStrike) {
+          try {
+            const optData = await fetchRealOptionSessionData(candidateStrike, data.latestDate, true);
+            if (activeInstrumentRef.current !== targetInstrument) return;
+            if (optData) {
+              setRealOptionCandles(optData.candles || []);
+              setRealOptionContract(optData.contract || null);
+              const optLtp = optData.liveQuote?.ltp ?? null;
+              setRealOptionLtp(optLtp);
+              realOptionState = {
+                ltp: optLtp,
+                candles: optData.candles || []
+              };
+            } else {
+              setRealOptionCandles([]);
+              setRealOptionContract(null);
+              setRealOptionLtp(null);
+            }
+          } catch {
+            // fallback gracefully to Spot-derived option model
+          }
+        } else {
+          setRealOptionCandles([]);
+          setRealOptionContract(null);
+          setRealOptionLtp(null);
+        }
+
         let finalTrade = data.confirmedTrade;
 
         if (data.isLiveSession) {
           // LIVE SESSION LOCKING: Once a signal fires in live market, lock it for the day
           // so it NEVER flickers, disappears, or repaints on subsequent polls!
-          const existingLocked = getLockedLiveSignal(targetInstrument, data.latestDate);
           if (existingLocked) {
+            let baseLocked = existingLocked;
+            // Re-anchor an OPEN unanchored signal to real Option LTP if available now
+            if (!baseLocked.isRealOptionAnchored && baseLocked.status === 'OPEN' && realOptionState?.ltp != null) {
+              baseLocked = anchorTradeToRealOptionLtp(baseLocked, realOptionState.ltp, targetInstrument);
+            }
             const updatedLocked = updateLockedTradeStatus(
-              existingLocked,
+              baseLocked,
               data.candles,
               data.regularMarketPrice,
-              targetInstrument
+              targetInstrument,
+              realOptionState
             );
             // Fire audio chime if trade just transitioned live from OPEN -> TARGET_HIT or SL_HIT
             const lockKey = `${targetInstrument}_${data.latestDate}`;
@@ -261,38 +275,20 @@ export function useTradingSimulation() {
             saveLockedLiveSignal(targetInstrument, data.latestDate, updatedLocked);
             finalTrade = updatedLocked;
           } else if (data.confirmedTrade) {
-            // First time signal triggers live today -> Lock it immediately & chime!
-            saveLockedLiveSignal(targetInstrument, data.latestDate, data.confirmedTrade);
+            // First time signal triggers live today -> anchor to real Option LTP (if live) & lock immediately!
+            const anchoredTrade = realOptionState?.ltp != null
+              ? anchorTradeToRealOptionLtp(data.confirmedTrade, realOptionState.ltp, targetInstrument)
+              : data.confirmedTrade;
+            const checkedTrade = realOptionState?.ltp != null
+              ? { ...anchoredTrade, currentOptPrice: realOptionState.ltp }
+              : anchoredTrade;
+            saveLockedLiveSignal(targetInstrument, data.latestDate, checkedTrade);
             playSignalChime();
-            finalTrade = data.confirmedTrade;
+            finalTrade = checkedTrade;
           }
-        }
-
-        // If m.Stock Direct session is active & we have a trade strike, fetch real NSE/BSE Option candles + LTP
-        if (isMstockActive() && finalTrade?.strike) {
-          try {
-            const optData = await fetchRealOptionSessionData(finalTrade.strike, data.latestDate, true);
-            if (activeInstrumentRef.current !== targetInstrument) return;
-            if (optData) {
-              setRealOptionCandles(optData.candles || []);
-              setRealOptionContract(optData.contract || null);
-              const optLtp = optData.liveQuote?.ltp ?? null;
-              setRealOptionLtp(optLtp);
-              if (optLtp != null && finalTrade.status === 'OPEN') {
-                finalTrade = { ...finalTrade, currentOptPrice: optLtp };
-              }
-            } else {
-              setRealOptionCandles([]);
-              setRealOptionContract(null);
-              setRealOptionLtp(null);
-            }
-          } catch {
-            // fallback gracefully to Spot-derived option model
-          }
-        } else {
-          setRealOptionCandles([]);
-          setRealOptionContract(null);
-          setRealOptionLtp(null);
+        } else if (data.latestDate === getTodayIST() && existingLocked && (existingLocked.status === 'TARGET_HIT' || existingLocked.status === 'SL_HIT' || existingLocked.isRealOptionAnchored)) {
+          // After market close on today's date, preserve the live locked signal so Main Chart matches Summary Report & Replay
+          finalTrade = existingLocked;
         }
 
         setConfirmedTrade(finalTrade);
