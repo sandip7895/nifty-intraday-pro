@@ -242,7 +242,7 @@ function formatOutcomeResult(entryPrice, exitPrice, outcome) {
 // 3. 9/21/50 EMA Institutional Ribbon on Spot
 // 4. High-Accuracy 18% Target 1 vs 14% SL
 // 5. Non-Repainting Live Session Engine (isLiveSession = true prevents premature EOD close & unclosed candle flicker)
-export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumentKey = 'NIFTY', isLiveSession = false) {
+export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumentKey = 'NIFTY', isLiveSession = false, opts = {}) {
   if (!currentDayCandles || currentDayCandles.length < 4) {
     return null;
   }
@@ -454,7 +454,48 @@ export function evaluateSessionTrade(currentDayCandles, prevDayLevels, instrumen
       currentOptPrice = closeOptPrice;
 
       // Target 1 / SL Evaluation: Synchronized strictly with Spot Target/SL lines & Option Target/SL levels
+      const isCloseCapSl = opts?.slMode === 'CLOSE_CAP' && !isLiveSession;
       const isTargetReached = bestSpotDelta >= config.target1SpotPts;
+
+      if (isCloseCapSl) {
+        const capPts = config.slSpotPts * 1.5;
+        const isCapBreached = worstSpotDelta <= -capPts;
+        const isCloseSlBreached = closeSpotDelta <= -config.slSpotPts;
+
+        if (isCapBreached && !isTargetReached) {
+          outcome = 'SL_HIT';
+          exitPrice = calcOptionPriceFromSpot(triggeredTrade.entryPrice, -capPts, config.delta, 1);
+          exitCandleIndex = k;
+          pnl = Number(((exitPrice - triggeredTrade.entryPrice) * config.lotSize).toFixed(2));
+          break;
+        } else if (isTargetReached && !isCloseSlBreached && !isCapBreached) {
+          outcome = 'TARGET_HIT';
+          exitPrice = triggeredTrade.target1;
+          exitCandleIndex = k;
+          pnl = Number(((triggeredTrade.target1 - triggeredTrade.entryPrice) * config.lotSize).toFixed(2));
+          break;
+        } else if (isCloseSlBreached) {
+          outcome = 'SL_HIT';
+          exitPrice = closeOptPrice;
+          exitCandleIndex = k;
+          pnl = Number(((closeOptPrice - triggeredTrade.entryPrice) * config.lotSize).toFixed(2));
+          break;
+        } else if (isTargetReached) {
+          outcome = 'TARGET_HIT';
+          exitPrice = triggeredTrade.target1;
+          exitCandleIndex = k;
+          pnl = Number(((triggeredTrade.target1 - triggeredTrade.entryPrice) * config.lotSize).toFixed(2));
+          break;
+        } else if (k === currentDayCandles.length - 1) {
+          outcome = closeOptPrice >= triggeredTrade.entryPrice ? 'TARGET_HIT' : 'SL_HIT';
+          exitPrice = closeOptPrice;
+          exitCandleIndex = k;
+          pnl = Number(((closeOptPrice - triggeredTrade.entryPrice) * config.lotSize).toFixed(2));
+          break;
+        }
+        continue;
+      }
+
       const isSlBreached = worstSpotDelta <= -config.slSpotPts;
 
       if (isTargetReached && !isSlBreached) {
@@ -812,9 +853,10 @@ export const fetchNifty30DayCandles = (range = '60d') => fetchHistoricalCandles(
 export const fetchNifty60DayCandles = (range = '60d') => fetchHistoricalCandles(range, 'NIFTY');
 
 // Universal Backtest with Brokerage, STT & Realistic Net Take-Home P&L
-export function runBacktest(daySessions, instrumentKey = 'NIFTY') {
+export function runBacktest(daySessions, instrumentKey = 'NIFTY', opts = {}) {
   const config = INSTRUMENTS[instrumentKey] || INSTRUMENTS.NIFTY;
   const todayIST = getTodayIST();
+  const isCloseCapMode = opts?.slMode === 'CLOSE_CAP';
   const tradeLog = [];
   let cumulativePnl = 0;
   let maxDrawdown = 0;
@@ -826,8 +868,8 @@ export function runBacktest(daySessions, instrumentKey = 'NIFTY') {
 
     if (!prevDay.candles.length || !currentDay.candles.length) continue;
 
-    // For today's live session, always prefer the locked live trade so Report/Replay match Live Dashboard 1:1
-    if (currentDay.date === todayIST) {
+    // For today's live session (under default Wick SL mode), always prefer locked live trade so Report/Replay match Live Dashboard 1:1
+    if (currentDay.date === todayIST && !isCloseCapMode) {
       const lockedToday = getLockedLiveSignal(instrumentKey, todayIST);
       if (lockedToday) {
         const syncedToday = (lockedToday.status === 'TARGET_HIT' || lockedToday.status === 'SL_HIT' || lockedToday.isRealOptionAnchored)
@@ -846,7 +888,7 @@ export function runBacktest(daySessions, instrumentKey = 'NIFTY') {
     const prevClose = prevDay.candles[prevDay.candles.length - 1].close;
 
     const prevDayLevels = { high: prevHigh, low: prevLow, close: prevClose };
-    const trade = evaluateSessionTrade(currentDay.candles, prevDayLevels, instrumentKey);
+    const trade = evaluateSessionTrade(currentDay.candles, prevDayLevels, instrumentKey, false, opts);
 
     if (trade) {
       tradeLog.push(trade);

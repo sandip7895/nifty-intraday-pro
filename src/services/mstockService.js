@@ -829,3 +829,97 @@ export async function diagnoseMstockOptionFeed(strikeName = 'NIFTY 26000 CE', se
     lastHistError
   };
 }
+
+function addDaysISO(dateISO, deltaDays) {
+  const dt = new Date(`${dateISO}T09:15:00+05:30`);
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Fetch up to `months` (default 6 = ~180 calendar days) of 5-min Spot candles from m.Stock Type B
+ * by paginating in 12-day calendar chunks (safe under m.Stock's 1,000-candle per-request cap).
+ */
+export async function fetchMstockMultiMonthSpotCandles(instrumentKey = 'NIFTY', months = 6, onProgress = null) {
+  if (!isMstockActive()) {
+    throw new Error('Connect m.Stock broker login first to fetch 6-Month historical data.');
+  }
+
+  const mapping = MSTOCK_TOKENS[instrumentKey] || MSTOCK_TOKENS.NIFTY;
+  const totalCalendarDays = months * 30;
+  const chunkDays = 12;
+  const todayISO = getTodayIST();
+  const oldestTargetISO = addDaysISO(todayISO, -totalCalendarDays);
+
+  const chunks = [];
+  let cursorEnd = todayISO;
+  while (cursorEnd >= oldestTargetISO) {
+    const cursorStart = addDaysISO(cursorEnd, -(chunkDays - 1));
+    const clampedStart = cursorStart < oldestTargetISO ? oldestTargetISO : cursorStart;
+    chunks.push({ from: clampedStart, to: cursorEnd });
+    cursorEnd = addDaysISO(clampedStart, -1);
+  }
+
+  const allCandlesMap = new Map();
+  let emptyStreak = 0;
+
+  for (let i = 0; i < chunks.length; i++) {
+    const ch = chunks[i];
+    const toTime = ch.to === todayISO ? getNowClampedIstHHMM() : '15:30';
+    if (onProgress) {
+      onProgress({
+        step: i + 1,
+        total: chunks.length,
+        from: ch.from,
+        to: ch.to,
+        candlesSoFar: allCandlesMap.size
+      });
+    }
+
+    const candles = await fetchMstockHistoricalCandles(
+      mapping.exchange,
+      mapping.token,
+      `${ch.from} 09:15`,
+      `${ch.to} ${toTime}`
+    );
+
+    if (candles && candles.length > 0) {
+      emptyStreak = 0;
+      candles.forEach(c => allCandlesMap.set(c.time, c));
+    } else {
+      emptyStreak++;
+      // If 3 consecutive historical 12-day chunks (36 days) return empty, broker retention limit was likely reached
+      if (emptyStreak >= 3 && allCandlesMap.size > 0) {
+        break;
+      }
+    }
+  }
+
+  const sortedCandles = Array.from(allCandlesMap.values()).sort((a, b) => a.time - b.time);
+  const daysMap = {};
+  for (const candle of sortedCandles) {
+    const dateKey = new Date(candle.time * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    if (!daysMap[dateKey]) daysMap[dateKey] = [];
+    daysMap[dateKey].push(candle);
+  }
+
+  const sessions = Object.keys(daysMap)
+    .sort()
+    .map(dateKey => ({
+      date: dateKey,
+      displayDate: new Date(`${dateKey}T09:15:00+05:30`).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      }),
+      candles: daysMap[dateKey]
+    }))
+    .filter(s => s.candles.length >= 10);
+
+  return {
+    sessions,
+    totalCandles: sortedCandles.length,
+    lastHistError
+  };
+}

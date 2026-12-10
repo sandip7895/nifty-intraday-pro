@@ -18,6 +18,7 @@ import {
 import {
   isMstockActive,
   fetchMstockSpotCandles,
+  fetchMstockMultiMonthSpotCandles,
   getTodayIST
 } from '../services/mstockService';
 
@@ -33,7 +34,11 @@ export default function BacktestModal({
   const [backtestResult, setBacktestResult] = useState(null);
   const [sessionsData, setSessionsData] = useState([]);
   const [allSessionsData, setAllSessionsData] = useState([]);
-  const [datePreset, setDatePreset] = useState('30d'); // Default to 30 Days
+  const [datePreset, setDatePreset] = useState('30d'); // '30d' | '60d' | '6m' | 'custom'
+  const [slMode, setSlMode] = useState('WICK'); // 'WICK' | 'CLOSE_CAP'
+  const [sixMonthSessionsByInst, setSixMonthSessionsByInst] = useState({});
+  const [sixMonthStatus, setSixMonthStatus] = useState('');
+  const [loadingMsg, setLoadingMsg] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
@@ -43,47 +48,95 @@ export default function BacktestModal({
   useEffect(() => {
     if (isOpen) {
       setSelectedInstrument(currentInstrument);
+      setDatePreset('30d');
+      setShowCustomPicker(false);
+      setSixMonthStatus('');
       loadRealBacktestData(currentInstrument);
     }
   }, [isOpen, currentInstrument]);
 
-  const applyFilter = (preset, customStart, customEnd, sessionsList, inst = selectedInstrument) => {
-    const list = sessionsList || allSessionsData;
-    if (!list || list.length === 0) return;
+  const applyFilter = (preset, customStart, customEnd, sessionsList, inst = selectedInstrument, mode = slMode) => {
+    const baseList = (preset === '6m' && sixMonthSessionsByInst[inst]?.length)
+      ? sixMonthSessionsByInst[inst]
+      : (sessionsList || allSessionsData);
+    if (!baseList || baseList.length === 0) return;
 
     let filteredSessions = [];
-    const latestDate = list[list.length - 1]?.date;
+    const latestDate = baseList[baseList.length - 1]?.date;
     const latestYearMonth = latestDate ? latestDate.slice(0, 7) : '';
 
     if (preset === 'this_month') {
-      // Current Calendar Month (e.g. Nov 2026)
-      filteredSessions = list.filter(item => item.date.startsWith(latestYearMonth));
+      filteredSessions = baseList.filter(item => item.date.startsWith(latestYearMonth));
     } else if (preset === 'last_month') {
-      // Previous Complete Calendar Month (e.g. Oct 2026)
-      const yearMonths = Array.from(new Set(list.map(item => item.date.slice(0, 7)))).sort();
+      const yearMonths = Array.from(new Set(baseList.map(item => item.date.slice(0, 7)))).sort();
       const prevYearMonth = yearMonths.length >= 2 ? yearMonths[yearMonths.length - 2] : latestYearMonth;
-      filteredSessions = list.filter(item => item.date.startsWith(prevYearMonth));
+      filteredSessions = baseList.filter(item => item.date.startsWith(prevYearMonth));
     } else if (preset === '7d') {
-      filteredSessions = list.slice(Math.max(0, list.length - 7));
+      filteredSessions = baseList.slice(Math.max(0, baseList.length - 7));
     } else if (preset === '15d') {
-      filteredSessions = list.slice(Math.max(0, list.length - 15));
+      filteredSessions = baseList.slice(Math.max(0, baseList.length - 15));
     } else if (preset === '30d') {
-      filteredSessions = list.slice(Math.max(0, list.length - 30));
-    } else if (preset === '60d') {
-      filteredSessions = list;
+      filteredSessions = baseList.slice(Math.max(0, baseList.length - 30));
+    } else if (preset === '60d' || preset === '6m') {
+      filteredSessions = baseList;
     } else if (preset === 'custom') {
       const s = customStart || startDate;
       const e = customEnd || endDate;
-      filteredSessions = list.filter(item => item.date >= s && item.date <= e);
+      filteredSessions = baseList.filter(item => item.date >= s && item.date <= e);
     }
 
     if (!filteredSessions || filteredSessions.length === 0) {
-      filteredSessions = list;
+      filteredSessions = baseList;
     }
 
+    setError(null);
     setSessionsData(filteredSessions);
-    const results = runBacktest(filteredSessions, inst);
+    const results = runBacktest(filteredSessions, inst, { slMode: mode });
     setBacktestResult(results);
+  };
+
+  const handleLoadSixMonthsMstock = async (inst = selectedInstrument) => {
+    if (!isMstockActive()) {
+      setError('6 Months (5-min) backtest needs m.Stock broker login. Connect m.Stock first (free Yahoo feed is limited to 60 days).');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setShowCustomPicker(false);
+    setDatePreset('6m');
+    setLoadingMsg(`Fetching 6 Months (5-min) candles from m.Stock for ${inst}...`);
+
+    try {
+      const { sessions, lastHistError } = await fetchMstockMultiMonthSpotCandles(inst, 6, (p) => {
+        setLoadingMsg(`Fetching m.Stock 6M (${p.step}/${p.total}): ${p.from} → ${p.to}...`);
+      });
+
+      if (!sessions || sessions.length < 2) {
+        throw new Error(
+          `m.Stock returned ${sessions?.length || 0} historical sessions${lastHistError ? ` (${lastHistError})` : ''}. Your m.Stock account may restrict older 5-min index history.`
+        );
+      }
+
+      // Merge any Yahoo 60d sessions missing from m.Stock chunks (e.g. partial edges)
+      const mergedMap = new Map();
+      (allSessionsData || []).forEach(s => mergedMap.set(s.date, s));
+      sessions.forEach(s => mergedMap.set(s.date, s));
+      const merged = Array.from(mergedMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+
+      setSixMonthSessionsByInst(prev => ({ ...prev, [inst]: merged }));
+      setSixMonthStatus(`${merged.length} sessions loaded (${merged[0]?.date} → ${merged[merged.length - 1]?.date})`);
+      setStartDate(merged[0]?.date || '');
+      setEndDate(merged[merged.length - 1]?.date || '');
+      setSessionsData(merged);
+      setBacktestResult(runBacktest(merged, inst, { slMode }));
+    } catch (err) {
+      setError(err.message || 'Failed to load 6-Month m.Stock data.');
+      setDatePreset('60d');
+    } finally {
+      setIsLoading(false);
+      setLoadingMsg('');
+    }
   };
 
   const loadRealBacktestData = async (inst = selectedInstrument) => {
@@ -134,6 +187,8 @@ export default function BacktestModal({
   const handleInstrumentSwitch = (newInst) => {
     if (newInst === selectedInstrument) return;
     setSelectedInstrument(newInst);
+    setDatePreset('30d');
+    setSixMonthStatus('');
     loadRealBacktestData(newInst);
   };
 
@@ -153,6 +208,7 @@ export default function BacktestModal({
   const getTitle = () => {
     if (datePreset === '30d') return '30 Days';
     if (datePreset === '60d') return '60 Days';
+    if (datePreset === '6m') return `6 Months (${sessionsData.length}d)`;
     return 'Custom Date';
   };
 
@@ -217,7 +273,7 @@ export default function BacktestModal({
           <div className="mb-2 shrink-0 bg-slate-50 border border-slate-200/90 rounded-xl p-1.5 sm:p-2 shadow-2xs">
             <div className="flex items-center justify-between gap-1 flex-wrap">
 
-              {/* Presets (30 Days, 60 Days, Custom Date) */}
+              {/* Presets (30 Days, 60 Days, 6M m.Stock, Custom Date) */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5 hidden xs:inline">
                   Range:
@@ -231,7 +287,7 @@ export default function BacktestModal({
                     onClick={() => {
                       setDatePreset(p.id);
                       setShowCustomPicker(false);
-                      applyFilter(p.id, startDate, endDate, allSessionsData, selectedInstrument);
+                      applyFilter(p.id, startDate, endDate, allSessionsData, selectedInstrument, slMode);
                     }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                       datePreset === p.id && !showCustomPicker
@@ -242,6 +298,18 @@ export default function BacktestModal({
                     {p.label}
                   </button>
                 ))}
+
+                <button
+                  onClick={() => handleLoadSixMonthsMstock(selectedInstrument)}
+                  title="Fetch 6 Months (5-min) history via connected m.Stock session"
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
+                    datePreset === '6m' && !showCustomPicker
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                  }`}
+                >
+                  <span>6M (m.Stock)</span>
+                </button>
 
                 <button
                   onClick={() => {
@@ -260,7 +328,45 @@ export default function BacktestModal({
                 </button>
               </div>
 
+              {/* SL Comparison Toggle (Wick SL vs Candle Close SL + 1.5x Hard Cap) */}
+              <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSlMode('WICK');
+                    applyFilter(datePreset, startDate, endDate, allSessionsData, selectedInstrument, 'WICK');
+                  }}
+                  className={`px-2 py-0.5 rounded text-[10.5px] font-bold transition cursor-pointer ${
+                    slMode === 'WICK' ? 'bg-slate-800 text-white' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Wick SL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSlMode('CLOSE_CAP');
+                    applyFilter(datePreset, startDate, endDate, allSessionsData, selectedInstrument, 'CLOSE_CAP');
+                  }}
+                  title="Test Candle Close SL with 1.5x emergency wick cap"
+                  className={`px-2 py-0.5 rounded text-[10.5px] font-bold transition cursor-pointer ${
+                    slMode === 'CLOSE_CAP' ? 'bg-amber-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Close SL (1.5x)
+                </button>
+              </div>
+
             </div>
+
+            {datePreset === '6m' && sixMonthStatus && (
+              <div className="mt-1.5 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[10.5px] font-semibold text-emerald-800 flex items-center justify-between gap-2 flex-wrap">
+                <span>m.Stock 6M Range: {sixMonthStatus}</span>
+                {slMode === 'CLOSE_CAP' && (
+                  <span className="text-amber-700 font-bold">Testing Candle Close SL (1.5x Hard Cap)</span>
+                )}
+              </div>
+            )}
 
             {/* Custom Date Pickers */}
             {showCustomPicker && (
@@ -308,7 +414,7 @@ export default function BacktestModal({
           <div className="py-16 text-center flex flex-col items-center justify-center">
             <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
             <h3 className="text-sm font-bold text-slate-800">
-              Fetching 4,500+ Real 5-Minute Candles for {selectedInstrument}...
+              {loadingMsg || `Fetching 4,500+ Real 5-Minute Candles for ${selectedInstrument}...`}
             </h3>
             <p className="text-xs text-slate-400 mt-1">
               Calculating 7-Layer Confluence across all historical trading sessions
