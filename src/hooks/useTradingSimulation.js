@@ -12,7 +12,8 @@ import {
   calcOptionPriceFromSpot,
   getLockedLiveSignal,
   saveLockedLiveSignal,
-  anchorTradeToRealOptionLtp
+  anchorTradeToRealOptionLtp,
+  anchorSignalToRealOptionCandles
 } from '../services/marketDataService';
 import {
   isMstockActive,
@@ -252,9 +253,13 @@ export function useTradingSimulation() {
           // so it NEVER flickers, disappears, or repaints on subsequent polls!
           if (existingLocked) {
             let baseLocked = existingLocked;
-            // Re-anchor an OPEN unanchored signal to real Option LTP if available now
-            if (!baseLocked.isRealOptionAnchored && baseLocked.status === 'OPEN' && realOptionState?.ltp != null) {
-              baseLocked = anchorTradeToRealOptionLtp(baseLocked, realOptionState.ltp, targetInstrument);
+            // Re-anchor an OPEN unanchored signal to real Option LTP / candles if available now
+            if (!baseLocked.isRealOptionAnchored && baseLocked.status === 'OPEN') {
+              if (realOptionState?.ltp != null) {
+                baseLocked = anchorTradeToRealOptionLtp(baseLocked, realOptionState.ltp, targetInstrument);
+              } else if (realOptionState?.candles?.length > 0) {
+                baseLocked = anchorSignalToRealOptionCandles(baseLocked, realOptionState.candles, data.candles, targetInstrument);
+              }
             }
             const updatedLocked = updateLockedTradeStatus(
               baseLocked,
@@ -275,20 +280,27 @@ export function useTradingSimulation() {
             saveLockedLiveSignal(targetInstrument, data.latestDate, updatedLocked);
             finalTrade = updatedLocked;
           } else if (data.confirmedTrade) {
-            // First time signal triggers live today -> anchor to real Option LTP (if live) & lock immediately!
-            const anchoredTrade = realOptionState?.ltp != null
-              ? anchorTradeToRealOptionLtp(data.confirmedTrade, realOptionState.ltp, targetInstrument)
-              : data.confirmedTrade;
-            const checkedTrade = realOptionState?.ltp != null
-              ? { ...anchoredTrade, currentOptPrice: realOptionState.ltp }
-              : anchoredTrade;
-            saveLockedLiveSignal(targetInstrument, data.latestDate, checkedTrade);
+            // First time signal triggers live today -> anchor to real Option LTP / candles (if live) & lock immediately!
+            let anchoredTrade = data.confirmedTrade;
+            if (realOptionState?.ltp != null) {
+              anchoredTrade = anchorTradeToRealOptionLtp(anchoredTrade, realOptionState.ltp, targetInstrument);
+              anchoredTrade = { ...anchoredTrade, currentOptPrice: realOptionState.ltp };
+            } else if (realOptionState?.candles?.length > 0) {
+              anchoredTrade = anchorSignalToRealOptionCandles(anchoredTrade, realOptionState.candles, data.candles, targetInstrument);
+            }
+            saveLockedLiveSignal(targetInstrument, data.latestDate, anchoredTrade);
             playSignalChime();
-            finalTrade = checkedTrade;
+            finalTrade = anchoredTrade;
           }
-        } else if (data.latestDate === getTodayIST() && existingLocked && (existingLocked.status === 'TARGET_HIT' || existingLocked.status === 'SL_HIT' || existingLocked.isRealOptionAnchored)) {
-          // After market close on today's date, preserve the live locked signal so Main Chart matches Summary Report & Replay
-          finalTrade = existingLocked;
+        } else {
+          if (data.latestDate === getTodayIST() && existingLocked && (existingLocked.status === 'TARGET_HIT' || existingLocked.status === 'SL_HIT' || existingLocked.isRealOptionAnchored)) {
+            // After market close on today's date, preserve the live locked signal so Main Chart matches Summary Report & Replay
+            finalTrade = existingLocked;
+          }
+          // For any post-close / previous-day session, if real Option candles loaded, anchor Entry/SL/Targets onto them
+          if (finalTrade && !finalTrade.isRealOptionAnchored && realOptionState?.candles?.length > 0) {
+            finalTrade = anchorSignalToRealOptionCandles(finalTrade, realOptionState.candles, data.candles, targetInstrument);
+          }
         }
 
         setConfirmedTrade(finalTrade);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   createChart,
   ColorType,
@@ -164,6 +164,82 @@ export default function TradingChart({
   const t2Pct = baseEntryPrice > 0 ? Math.round(((target2Price - baseEntryPrice) / baseEntryPrice) * 100) : 45;
   const slPct = baseEntryPrice > 0 ? Math.round(((baseEntryPrice - slPrice) / baseEntryPrice) * 100) : 14;
   const usingRealOptionFeed = chartMode === 'OPTION' && Array.isArray(realOptionCandles) && realOptionCandles.length > 0;
+
+  const { formattedCandles, vwapData, latestChartVwap } = useMemo(() => {
+    if (!candles || candles.length === 0) {
+      return { formattedCandles: [], vwapData: [], latestChartVwap: 0 };
+    }
+
+    let bars = [];
+    if (usingRealOptionFeed) {
+      bars = realOptionCandles.map(c => ({
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume || 1000
+      }));
+    } else if (chartMode === 'OPTION') {
+      const hasRealLtp = realOptionLtp != null && !isNaN(Number(realOptionLtp));
+      const lastRawCandle = candles[candles.length - 1];
+      const rawLastCloseDelta = isCe ? (lastRawCandle.close - spotEntry) : (spotEntry - lastRawCandle.close);
+      const rawLastOpt = calcOptionPriceFromSpot(baseEntryPrice, rawLastCloseDelta, delta, 2);
+      const curveShift = (hasRealLtp && (!activeSignal || activeSignal.action === 'WAIT'))
+        ? Number((Number(realOptionLtp) - rawLastOpt).toFixed(2))
+        : 0;
+
+      bars = candles.map((c, idx) => {
+        const openDelta = isCe ? (c.open - spotEntry) : (spotEntry - c.open);
+        const highDelta = isCe ? (c.high - spotEntry) : (spotEntry - c.low);
+        const lowDelta = isCe ? (c.low - spotEntry) : (spotEntry - c.high);
+        const closeDelta = isCe ? (c.close - spotEntry) : (spotEntry - c.close);
+
+        const o = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, openDelta, delta, 2) + curveShift).toFixed(2)));
+        const h = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, highDelta, delta, 2) + curveShift).toFixed(2)));
+        const l = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, lowDelta, delta, 2) + curveShift).toFixed(2)));
+        let cl = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, closeDelta, delta, 2) + curveShift).toFixed(2)));
+        if (hasRealLtp && idx === candles.length - 1) {
+          cl = Math.max(1, Number(Number(realOptionLtp).toFixed(2)));
+        }
+        return {
+          time: c.time,
+          open: o,
+          high: Math.max(h, o, cl),
+          low: Math.min(l, o, cl),
+          close: cl,
+          volume: c.volume || 1000
+        };
+      });
+    } else {
+      bars = candles.map(c => ({
+        time: c.time,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume || 1000
+      }));
+    }
+
+    let cumulativeTPV = 0;
+    let cumulativeVol = 0;
+    const vwapArr = bars.map((c, idx) => {
+      const tp = (c.high + c.low + c.close) / 3;
+      const vol = c.volume || candles[idx]?.volume || 1000;
+      cumulativeTPV += tp * vol;
+      cumulativeVol += vol;
+      return {
+        time: c.time,
+        value: Number((cumulativeTPV / cumulativeVol).toFixed(2))
+      };
+    });
+
+    const lastVwap = vwapArr.length > 0 ? vwapArr[vwapArr.length - 1].value : 0;
+    return { formattedCandles: bars, vwapData: vwapArr, latestChartVwap: lastVwap };
+  }, [candles, chartMode, usingRealOptionFeed, realOptionCandles, realOptionLtp, isCe, spotEntry, baseEntryPrice, delta, activeSignal?.action]);
+
+  const displayedVwap = chartMode === 'OPTION' && latestChartVwap > 0 ? latestChartVwap : currentVWAP;
 
   // =========================================================================
   // 1. CHART INSTANCE FACTORY (Created safely, auto-recovered if missing)
@@ -357,84 +433,14 @@ export default function TradingChart({
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
     const vwapSeries = vwapSeriesRef.current;
-    if (!chart || !candleSeries || !candles || candles.length === 0) return;
-
-    let formattedCandles = [];
-
-    if (usingRealOptionFeed) {
-      formattedCandles = realOptionCandles.map(c => ({
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume || 1000
-      }));
-    } else if (chartMode === 'OPTION') {
-      const hasRealLtp = realOptionLtp != null && !isNaN(Number(realOptionLtp));
-      const lastRawCandle = candles[candles.length - 1];
-      const rawLastCloseDelta = isCe ? (lastRawCandle.close - spotEntry) : (spotEntry - lastRawCandle.close);
-      const rawLastOpt = calcOptionPriceFromSpot(baseEntryPrice, rawLastCloseDelta, delta, 2);
-      // In WAIT mode, shift curve cleanly to real m.Stock Option LTP; when signal is locked, gently sync latest bar close
-      const curveShift = (hasRealLtp && (!activeSignal || activeSignal.action === 'WAIT'))
-        ? Number((Number(realOptionLtp) - rawLastOpt).toFixed(2))
-        : 0;
-
-      formattedCandles = candles.map((c, idx) => {
-        const openDelta = isCe ? (c.open - spotEntry) : (spotEntry - c.open);
-        const highDelta = isCe ? (c.high - spotEntry) : (spotEntry - c.low);
-        const lowDelta = isCe ? (c.low - spotEntry) : (spotEntry - c.high);
-        const closeDelta = isCe ? (c.close - spotEntry) : (spotEntry - c.close);
-
-        const o = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, openDelta, delta, 2) + curveShift).toFixed(2)));
-        const h = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, highDelta, delta, 2) + curveShift).toFixed(2)));
-        const l = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, lowDelta, delta, 2) + curveShift).toFixed(2)));
-        let cl = Math.max(1, Number((calcOptionPriceFromSpot(baseEntryPrice, closeDelta, delta, 2) + curveShift).toFixed(2)));
-        if (hasRealLtp && idx === candles.length - 1) {
-          cl = Math.max(1, Number(Number(realOptionLtp).toFixed(2)));
-        }
-        return {
-          time: c.time,
-          open: o,
-          high: Math.max(h, o, cl),
-          low: Math.min(l, o, cl),
-          close: cl,
-          volume: c.volume || 1000
-        };
-      });
-    } else {
-      formattedCandles = candles.map(c => ({
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume || 1000
-      }));
-    }
+    if (!chart || !candleSeries || !formattedCandles || formattedCandles.length === 0) return;
 
     // Seamless in-place candle series data update (Zero DOM rebuild)
     candleSeries.setData(formattedCandles);
 
     // VWAP Line (Blue)
     if (vwapSeries) {
-      if (showVWAP) {
-        let cumulativeTPV = 0;
-        let cumulativeVol = 0;
-        const vwapData = formattedCandles.map((c, idx) => {
-          const tp = (c.high + c.low + c.close) / 3;
-          const vol = c.volume || candles[idx]?.volume || 1000;
-          cumulativeTPV += tp * vol;
-          cumulativeVol += vol;
-          return {
-            time: c.time,
-            value: Number((cumulativeTPV / cumulativeVol).toFixed(2))
-          };
-        });
-        vwapSeries.setData(vwapData);
-      } else {
-        vwapSeries.setData([]);
-      }
+      vwapSeries.setData(showVWAP ? vwapData : []);
     }
 
     // Clean up previous price lines without recreating the chart canvas
@@ -661,6 +667,8 @@ export default function TradingChart({
     activeSignal?.pnl,
     activeSignal?.exitPrice,
     activeSignal?.timestamp,
+    formattedCandles,
+    vwapData,
     realOptionCandles,
     realOptionContract?.token,
     realOptionLtp
@@ -718,7 +726,7 @@ export default function TradingChart({
 
         {/* Right: VWAP Toggle */}
         <div className="flex items-center gap-2 shrink-0">
-          {currentVWAP > 0 && (
+          {displayedVwap > 0 && (
             <button
               onClick={() => setShowVWAP(!showVWAP)}
               className={`px-2 py-0.5 text-[10px] sm:text-[11px] rounded font-medium border transition cursor-pointer shrink-0 whitespace-nowrap ${showVWAP
@@ -726,7 +734,7 @@ export default function TradingChart({
                 : 'bg-white text-slate-400 border-slate-200'
                 }`}
             >
-              VWAP: ₹{currentVWAP}
+              VWAP: ₹{displayedVwap}
             </button>
           )}
         </div>

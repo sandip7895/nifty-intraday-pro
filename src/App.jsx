@@ -7,6 +7,7 @@ import BacktestModal from './components/BacktestModal';
 import BrokerSettingsModal from './components/BrokerSettingsModal';
 import { useTradingSimulation } from './hooks/useTradingSimulation';
 import { isMstockActive, fetchRealOptionSessionData } from './services/mstockService';
+import { anchorSignalToRealOptionCandles } from './services/marketDataService';
 import {
   RotateCcw,
   Calendar,
@@ -103,10 +104,19 @@ export default function App() {
     setReplayedDay({ candles, trade });
     setReplayedOptionData({ candles: [], contract: null });
     if (isMstockActive() && trade?.strike && trade?.rawDate) {
+      const instKey = trade.instrument || (trade.strike?.includes('SENSEX') ? 'SENSEX' : 'NIFTY');
       fetchRealOptionSessionData(trade.strike, trade.rawDate, false)
         .then((optData) => {
           if (optData?.candles?.length > 0) {
             setReplayedOptionData({ candles: optData.candles, contract: optData.contract || null });
+            const anchoredTrade = trade.isRealOptionAnchored
+              ? trade
+              : anchorSignalToRealOptionCandles(trade, optData.candles, candles, instKey);
+            setReplayedDay(prev => (
+              prev && prev.trade?.rawDate === trade.rawDate && prev.trade?.strike === trade.strike
+                ? { ...prev, trade: anchoredTrade }
+                : prev
+            ));
           }
         })
         .catch(() => {});

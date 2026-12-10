@@ -446,64 +446,64 @@ export default function BacktestModal({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 shrink-0">
 
               {/* Stat 1: Total Trades */}
-              <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs">
+              <div className="bg-slate-50 border border-slate-200/90 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs min-w-0 overflow-hidden">
                 <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider block truncate leading-none">
                   Total Sessions
                 </span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                  <span className="text-base sm:text-lg font-black font-mono text-slate-800 whitespace-nowrap leading-none">
+                <div className="flex items-baseline justify-between gap-1 mt-0.5 min-w-0">
+                  <span className="text-sm sm:text-lg font-black font-mono text-slate-800 whitespace-nowrap leading-none">
                     {backtestResult.totalTrades}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap leading-none">
+                  <span className="text-[9px] sm:text-[10px] text-slate-400 font-medium whitespace-nowrap leading-none">
                     (1 trade/day)
                   </span>
                 </div>
               </div>
 
               {/* Stat 2: Win Rate */}
-              <div className="bg-emerald-50/40 border border-emerald-200/70 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs">
+              <div className="bg-emerald-50/40 border border-emerald-200/70 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs min-w-0 overflow-hidden">
                 <span className="text-[9.5px] sm:text-[10px] font-bold text-emerald-700 uppercase tracking-wider block truncate leading-none">
                   Win Rate (Accuracy)
                 </span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                  <span className="text-base sm:text-lg font-black font-mono text-emerald-600 whitespace-nowrap leading-none">
+                <div className="flex items-baseline justify-between gap-1 mt-0.5 min-w-0">
+                  <span className="text-sm sm:text-lg font-black font-mono text-emerald-600 whitespace-nowrap leading-none">
                     {backtestResult.winRate}%
                   </span>
-                  <span className="text-[9.5px] font-bold font-mono text-emerald-700 bg-emerald-100/70 border border-emerald-200/80 px-1.5 py-0.5 rounded whitespace-nowrap leading-none">
+                  <span className="text-[9px] sm:text-[9.5px] font-bold font-mono text-emerald-700 bg-emerald-100/70 border border-emerald-200/80 px-1 sm:px-1.5 py-0.5 rounded whitespace-nowrap leading-none shrink-0">
                     {backtestResult.winningTrades}W / {backtestResult.losingTrades}L
                   </span>
                 </div>
               </div>
 
               {/* Stat 3: Net Profit */}
-              <div className={`border rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs ${
+              <div className={`border rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs min-w-0 overflow-hidden ${
                 backtestResult.netPnl >= 0 ? 'bg-emerald-50/40 border-emerald-200/70' : 'bg-rose-50/40 border-rose-200/70'
               }`}>
                 <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-600 uppercase tracking-wider block truncate leading-none">
                   Net P&L (1 Lot • {lotQty} Qty)
                 </span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                  <span className={`text-base sm:text-lg font-black font-mono whitespace-nowrap leading-none ${
+                <div className="flex items-baseline justify-between gap-1 mt-0.5 min-w-0">
+                  <span className={`text-sm sm:text-lg font-black font-mono whitespace-nowrap leading-none truncate ${
                     backtestResult.netPnl >= 0 ? 'text-emerald-600' : 'text-rose-600'
                   }`}>
                     {backtestResult.netPnl >= 0 ? '+' : ''}₹{backtestResult.netPnl.toLocaleString('en-IN')}
                   </span>
-                  <span className="text-[9.5px] font-bold font-mono text-slate-600 bg-white border border-slate-200 px-1.5 py-0.5 rounded whitespace-nowrap leading-none">
+                  <span className="text-[9px] sm:text-[9.5px] font-bold font-mono text-slate-600 bg-white border border-slate-200 px-1 sm:px-1.5 py-0.5 rounded whitespace-nowrap leading-none shrink-0">
                     PF: {backtestResult.profitFactor}
                   </span>
                 </div>
               </div>
 
               {/* Stat 4: Max Drawdown */}
-              <div className="bg-rose-50/30 border border-rose-200/60 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs">
+              <div className="bg-rose-50/30 border border-rose-200/60 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between h-[52px] sm:h-[56px] shadow-2xs min-w-0 overflow-hidden">
                 <span className="text-[9.5px] sm:text-[10px] font-bold text-rose-700 uppercase tracking-wider block truncate leading-none">
                   Max Drawdown (Risk)
                 </span>
-                <div className="flex items-baseline justify-between gap-1 mt-0.5">
-                  <span className="text-base sm:text-lg font-black font-mono text-rose-600 whitespace-nowrap leading-none">
+                <div className="flex items-baseline justify-between gap-1 mt-0.5 min-w-0">
+                  <span className="text-sm sm:text-lg font-black font-mono text-rose-600 whitespace-nowrap leading-none truncate">
                     -₹{backtestResult.maxDrawdown.toLocaleString('en-IN')}
                   </span>
-                  <span className="text-[9.5px] font-bold font-mono text-rose-700 bg-rose-100/70 border border-rose-200/80 px-1.5 py-0.5 rounded whitespace-nowrap leading-none">
+                  <span className="text-[9px] sm:text-[9.5px] font-bold font-mono text-rose-700 bg-rose-100/70 border border-rose-200/80 px-1 sm:px-1.5 py-0.5 rounded whitespace-nowrap leading-none shrink-0">
                     14% SL
                   </span>
                 </div>
@@ -571,18 +571,18 @@ export default function BacktestModal({
                       className="bg-slate-50/70 border border-slate-200/90 rounded-xl p-2 sm:p-2.5 flex flex-col gap-1.5 shadow-2xs"
                     >
                       {/* Top Row: Date & Time (Left) vs P&L + Outcome Badge (Right) */}
-                      <div className="flex items-center justify-between gap-1.5 min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-sans whitespace-nowrap min-w-0">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-1 text-[11px] text-slate-600 font-sans whitespace-nowrap min-w-0 truncate">
                           <span className="font-bold text-slate-900 whitespace-nowrap">{trade.date}</span>
                           <span className="text-slate-300">•</span>
-                          <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">{trade.time}</span>
+                          <span className="text-[9.5px] text-slate-400 font-mono whitespace-nowrap">{trade.time}</span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 font-mono whitespace-nowrap shrink-0">
-                          <span className={`text-xs font-black whitespace-nowrap ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        <div className="flex items-center gap-1 font-mono whitespace-nowrap shrink-0">
+                          <span className={`text-[11px] font-black whitespace-nowrap ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
                             {isProfit ? '+' : ''}₹{trade.pnl.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                           </span>
-                          <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded leading-none whitespace-nowrap shrink-0 ${
+                          <span className={`text-[9px] font-bold px-1 py-0.5 rounded leading-none whitespace-nowrap shrink-0 ${
                             isProfit ? 'bg-emerald-100/70 text-emerald-800 border border-emerald-200/80' : 'bg-rose-100/70 text-rose-800 border border-rose-200/80'
                           }`}>
                             {trade.result ? trade.result.replace(' Achieved', '') : ''}

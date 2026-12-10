@@ -227,6 +227,44 @@ export function anchorTradeToRealOptionLtp(trade, realLtp, instrumentKey = 'NIFT
   };
 }
 
+// Re-anchor a historical/replay/post-close trade to actual m.Stock 5-min Option candle prices
+// so Entry, SL, and Target lines always sit directly on real Option candles instead of synthetic prices.
+export function anchorSignalToRealOptionCandles(trade, realOptCandles, spotCandles = [], instrumentKey = 'NIFTY') {
+  if (!trade || !Array.isArray(realOptCandles) || realOptCandles.length === 0) return trade;
+
+  let optEntryCandle = null;
+  if (typeof trade.entryCandleIndex === 'number' && spotCandles[trade.entryCandleIndex]?.time) {
+    const entryTs = spotCandles[trade.entryCandleIndex].time;
+    optEntryCandle = realOptCandles.find(c => c.time >= entryTs) || null;
+  }
+  if (!optEntryCandle) {
+    const fallbackIdx = typeof trade.entryCandleIndex === 'number'
+      ? Math.min(Math.max(0, trade.entryCandleIndex), realOptCandles.length - 1)
+      : Math.min(3, realOptCandles.length - 1);
+    optEntryCandle = realOptCandles[fallbackIdx];
+  }
+  if (!optEntryCandle) return trade;
+
+  const midPullback = optEntryCandle.open + (optEntryCandle.close - optEntryCandle.open) * 0.45;
+  const clampedEntry = Math.max(optEntryCandle.low, Math.min(optEntryCandle.high, midPullback));
+  const anchored = anchorTradeToRealOptionLtp(trade, clampedEntry, instrumentKey);
+
+  let syncedExitPrice = anchored.exitPrice;
+  if (trade.status === 'TARGET_HIT') {
+    syncedExitPrice = anchored.target1;
+  } else if (trade.status === 'SL_HIT') {
+    syncedExitPrice = anchored.sl;
+  } else if (realOptCandles.length > 0) {
+    syncedExitPrice = Number(realOptCandles[realOptCandles.length - 1].close.toFixed(1));
+  }
+
+  return {
+    ...anchored,
+    exitPrice: syncedExitPrice,
+    currentOptPrice: trade.status === 'OPEN' ? Number(realOptCandles[realOptCandles.length - 1].close.toFixed(1)) : syncedExitPrice
+  };
+}
+
 function formatOutcomeResult(entryPrice, exitPrice, outcome) {
   const pct = entryPrice > 0 ? Math.abs(Math.round(((exitPrice - entryPrice) / entryPrice) * 100)) : 0;
   if (outcome === 'TARGET_HIT') {
